@@ -12,7 +12,7 @@ function. Names of tests are functions in [tests/program.py](../tests/program.py
 |---|---|---|
 | For the tests of single fields in a rule, and any record: the rule hits exactly if `and`, `or` and `not` over the answers of these tests say so. Missing fields and `not` around brackets are included. | proof, and tests for how the file becomes this form | [src/lib.rt](../src/lib.rt): `compile`, `run`; [specs/Lib.antt](../specs/Lib.antt): `correct`; `meaning` |
 | `contains`, `startswith`, `endswith` and whole texts find what they say. | proof | `contains`, `matches_text` |
-| `*` and `?` match as they should. | tests: each pattern of up to 4 characters on each text of up to 4, against Python. The proof says only that the code fills [the table](../specs/Lib.antt) that we wrote down | `meaning`; `wildcard` |
+| `*` and `?` match as intended. | Python `re.fullmatch` on patterns of length 1-4 over `ab*?` and texts of length 0-4 over `ab`. Proof covers [table filling](../specs/Lib.antt) | `meaning`; `wildcard` |
 | For every character sequence, the search of a compiled expression terminates and reports a hit exactly when some prefix ends in its goal language. | proof | [find](../src/search.rt), [prefix languages](../specs/Search.antt), [exact](../specs/Ends.antt) |
 | Reading the syntax, expanding repeats and choosing a minimum length and required literal preserve the intended searches. | tests, including both Rust regex and RE2 on 222 corpus values and 300,000 random pairs in the shared subset | `expressions`, `random_expressions`, [compiler](../rules/src/regex/lower.rt) |
 | With many rules at once, each gets its own answer. | proof | `check`: `hits`; `every_hit` |
