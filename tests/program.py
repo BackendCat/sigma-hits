@@ -111,7 +111,7 @@ def reading():
     case("ignored nested", field("F: x"), b'{"F":"x","Q":[]}\n{"F":"x","Q":{}}\n' + xs, [3], [1, 2])
     case("signed zero", field("F: -0"), b'{"F":0}\n{"F":-0}\n{"F":"-0"}\n{"F":"0"}\n', [1, 2, 4])
     for flags in ("re", "re|i", "re|m", "re|s", "re|i|m|s"):
-        case(flags, field("F|" + flags + ": '^x$'"), xs, [], reason="regular expression")
+        case(flags, field("F|" + flags + ": '^x$'"), xs, [1])
     case("expand", field("F|expand: '%placeholder%'"), xs, [], reason="expand")
     case("key escape", field(r'F: x, "\u0046": y'), xs, [], reason="duplicate")
     case("invalid escape", field(r'F: "\uD800"'), xs, [], reason="Unicode")
@@ -190,6 +190,51 @@ def meaning():
     equal("wildcards", got, wanted)
 
 
+def expressions():
+    def check(name, body, events, wanted, **more):
+        records = b"".join(json.dumps(e).encode() + b"\n" for e in events)
+        case(name, field(body, **more), records, wanted)
+
+    def matches(name, pattern, texts, wanted, flags=""):
+        check(name, f"F|re{flags}: '{pattern}'", [{"F": text} for text in texts], wanted)
+
+    matches("search", "ab", ["xaby", "AB", "a"], [1])
+    matches("scalar", "^.$", ["", "xy", "\U0001f63a", "e\u0301", "\n", "\r"], [3, 6])
+    matches("end", "x$", ["x", "x\n", "x\r\n"], [1])
+    matches("lines", "^x$", ["z\nx\ny", "x\r\n", "x\n"], [1, 3], "|m")
+    matches("dot all", "^a.b$", ["A\nb", "a\rb", "aab", "ab"], [1, 2, 3], "|i|s")
+    matches("case", "(?i)^[a-z\u00df]$", ["K", "\u212a", "\u1e9e", "ss", "1"], [1, 2, 3])
+    matches("negative case", "^[^a-z]$", ["X", "0", "\u017f"], [2], "|i")
+    matches("word", r"^\w\b", ["A.", "\u00e9", "2\u00e9", "_", "ax"], [1, 3, 4])
+    matches("not boundary", r"^\B", ["", "x", "_", "\u00e9", "-"], [1, 4, 5])
+    matches("digit", r"^\d$", ["0", "\u0662", " "], [1])
+    matches("space", r"^\s$", ["\t", " ", "\u000b", "\u00a0"], [1, 2, 3])
+    matches("escaped", r"^\[\w+\]\\\.$", ["[id]\\.", "[id]x."], [1])
+    matches("counts", "^(?:ab|x){2,3}?y{0}z{2,}$", ["xzz", "xabzz", "xxxxzz", "ababxzzz"], [2, 4])
+    matches("zero", "(a?)*$", ["", "b", "aa"], [1, 2, 3])
+    matches("nullable loop", "^((^|a)?)*b$", ["", "b", "ab", "aaab", "aabb"], [2, 3, 4])
+    matches("optional", "^(first)?(a|bc)last$", ["alast", "bclast", "firstalast", "last"], [1, 2, 3])
+    matches("last cell", "a{1000}b{1000}c{45}[df]", ["a" * 1000 + "b" * 1000 + "c" * 45 + "f"], [1])
+    case("one cell over", field("F|re: 'a{1000}b{1000}c{45}[dfh]'"), b'{}\n', [], reason="8192")
+    matches("nested", "^(a+)+$", ["a" * 1000000, "a" * 999999 + "!"], [1])
+    check("any regex", "F|re: ['a$', '^b']", [{"F": "ba"}, {"F": "xa"}, {"F": "x"}], [1, 2])
+    check("both regex", "F|re|all: ['a$', '^b']", [{"F": "ba"}, {"F": "xa"}, {"F": "b"}], [1])
+    check("not regex", "F|re: '^$'", [{"F": ""}, {}, {"F": "x"}], [2, 3], condition="not s")
+    check("keyword regex", "'|re': '^ABC$'", [{"__id": "ABC"}, {"F": "abc"}, {"G": "ABC"}], [3])
+    check("all keyword regex", "'|all|re|i': ['^a', 'b$']", [{"F": "A"}, {"F": "A", "G": "b"}], [2])
+    check("two views", "F|re: 'ABC', F: 'abc'", [{"F": "ABC"}, {"F": "abc"}], [1])
+    xs = b'{"F":"x"}\n'
+    for pattern, reason in (("(?=x)", "lookaround"), (r"(x)\1", "backreference"), ("(x", "parenthesis"),
+                            ("x++", "possessive"), ("[", "unclosed"), ("[z-a]", "reversed"), ("x{3,2}", "range"),
+                            ("x{1001}", "1000"), ("(a{999}){999}", "8192"), (r"\p{L}", "escape"),
+                            ("(" * 65 + ")" * 65, "depth"), ("a" * 4097, "4096")):
+        case("invalid " + reason, field(f"F|re: '{pattern}'", condition="not s"), xs, [], reason=reason)
+    for mod in ("re|contains", "i|re", "s", "re|x", "re|re", "re|cased"):
+        case("bad flags " + mod, field("F|" + mod + ": 'a'"), xs, [], reason="modifier")
+    case("bad arm", field("F|re: ['x', '(']"), xs, [], reason="parenthesis")
+    case("unused", rule("{F: x}\n  unused: {F|re: '('}"), xs, [], reason="parenthesis")
+
+
 def refused():
     for body in ("F|unknown: 2", "F|all: [a]", "F: [null, x]", "'|all': [cat]", "'|new': [cat, dog]", "F|contains: 4",
                  "F: []", "F|startswith|contains: x", "F|exists: 'true'", "F: {a: b}"):
@@ -264,7 +309,7 @@ def seam():
               (2, False, "evtx_error", code, 2))
     status, _, _, rows = run(source, hit + end(0, 1) + end(0, 2), ["--windows"])
     equal("count and reader errors", (status, [r.get("status") for r in rows if r["kind"] == "evtx_error"]), (2, [None, 1, 2]))
-    mixed = source + "---\n" + field("F|re: x", log=log)
+    mixed = source + "---\n" + field("F|re: '('", log=log)
     equal("bad input and refused rule", run(mixed, hit, ["--windows"])[0], 3)
 
     # The count is of emitted lines, even when a rule cannot see one.
@@ -432,7 +477,7 @@ def report():
     log = "{product: windows, service: security}"
     rules = "---\n".join([
         field("F: x", log=log, title='"Bad\\e[31m thing"'), field("F: [x, z]", log=log, title="Worse", level="critical"),
-        field("G: x", log=log), field("F|re: x", log=log), field("F: x", log="{product: windows, service: system}"),
+        field("G: x", log=log), field("F|re: '('", log=log), field("F: x", log="{product: windows, service: system}"),
         field("F: x", log="{product: linux}")])
     path = folder({"rules.yml": rules})
     lines = b"".join(json.dumps(e).encode() + b"\n" for e in (event, other, dict(event, Channel="Setup"))) + b"junk\n"
@@ -446,7 +491,7 @@ def report():
                    "Hits by level: 1 critical, 1 high\n", "Records: 3 read, 2026-12-25 01:02:03 to 2026-12-26 01:02:03 UTC\n",
                    "NOT read: line 4: ", "Rules: 6\n  2 ran", "1 had NO RECORD of their log here, 1 of them critical or high\n"
                    "        1  windows/system: System\n", "1 COULD NOT HIT", "        1  G\n", "1 REFUSED, which did not run",
-                   "        1  regular expression\n", "1 not for Windows", "        1  linux\n",
+                   "        1  regular expression at byte 1: missing closing parenthesis\n", "1 not for Windows", "        1  linux\n",
                    "Records from logs that no rule here is for: 1\n        1  Setup\n"):
         equal("report: " + wanted + "in\n" + text, wanted in text, True)
     equal("report: the worst first", text.index("Worse") < text.index("Bad?"), True)
@@ -454,6 +499,6 @@ def report():
     equal("report: no hit", (quiet.returncode, b"No rule hit. That a rule didn't hit doesn't mean" in quiet.stdout), (0, True))
 
 
-for part in (reading, meaning, refused, seam, widths, windows, could, logs, files, streams, report):
+for part in (reading, meaning, expressions, refused, seam, widths, windows, could, logs, files, streams, report):
     part()
 print(checks, "checks of the program")
