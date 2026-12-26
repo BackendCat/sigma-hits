@@ -88,6 +88,12 @@ pub enum Cursor {
     Halt(State),
 }
 
+#[derive(Drop)]
+pub enum Answer {
+    Document(Vec<Event>),
+    Refused(usize, usize, Reason),
+}
+
 // Positions saturate above the file limit.
 
 fn inc(n: usize) -> usize
@@ -343,12 +349,12 @@ fn finish_word(state: Lex, i: usize) -> Lex
     }
 }
 
-fn word(line: &[u32], flow: bool) -> Lex
-    ensures { result ≡ specs.scan line.now types.Begin 0 flow }
+fn scan(line: &[u32], start: Lex, index: usize, flow: bool) -> Lex
+    ensures { result ≡ specs.scan line.now start index flow }
 {
     let mut rest = line;
-    let mut state = Lex::Begin;
-    let mut i = 0;
+    let mut state = start;
+    let mut i = index;
     while let [x, tail @ ..] = rest {
         match state {
             Lex::Token(_, _, _) | Lex::Invalid(_, _) => return state,
@@ -685,7 +691,7 @@ fn node(f: Frame, out: Vec<Event>, l: usize, c: usize, xs: &[u32], fresh: bool, 
             Cursor::Halt(State::Fail(l, c, Reason::Indicator))
         }
     } else if required {
-        token(word(xs, flow(&f)), f, out, l, c, xs, false, true)
+        token(scan(xs, Lex::Begin, 0, flow(&f)), f, out, l, c, xs, false, true)
     } else if (x == 123) {
         Cursor::Move(0, State::Work(Frame::FlowMap(Vec::new(), Box::new(f)), emit(out, Event::Open(l, c, true)), Mode::FlowKey))
     } else if (x == 91) {
@@ -693,7 +699,7 @@ fn node(f: Frame, out: Vec<Event>, l: usize, c: usize, xs: &[u32], fresh: bool, 
     } else if (!flow(&f) && ((x == 124) || (x == 62))) {
         header(f, out, l, c, xs)
     } else {
-        token(word(xs, flow(&f)), f, out, l, c, xs, fresh, false)
+        token(scan(xs, Lex::Begin, 0, flow(&f)), f, out, l, c, xs, fresh, false)
     }
 }
 
@@ -900,5 +906,305 @@ fn parse(xs: &[u32], state: State, l: usize, c: usize) -> State
         rest = tail;
     }
     finish_cursor(cursor, l, col)
+}
+
+fn join(mut w: Vec<u32>, xs: &[u32]) -> Vec<u32>
+    ensures { result ≡ w ++ xs.now }
+{
+    for &x in xs {
+        w.push(x);
+    }
+    w
+}
+
+fn breaks(mut w: Vec<u32>, count: usize) -> Vec<u32>
+    ensures { result ≡ w ++ specs.newlines count }
+{
+    let mut left = count;
+    while left > 0 {
+        w.push(10);
+        left -= 1;
+    }
+    w
+}
+
+fn margin(xs: &[u32]) -> usize
+    ensures { result ≡ specs.margin xs.now }
+{
+    let mut rest = xs;
+    while let [32, tail @ ..] = rest {
+        rest = tail;
+    }
+    xs.len() - rest.len()
+}
+
+// YAML 1.2.2 sections 8.1.1 and 8.1.3. Delay line breaks until the next content line.
+
+fn chomp(w: Vec<u32>, ch: u32, n: usize) -> Vec<u32>
+    ensures { result ≡ specs.chomp w ch n }
+{
+    if (ch == 43) {
+        breaks(w, n)
+    } else if ((ch == 45) || (n == 0) || (w.len() == 0)) {
+        w
+    } else {
+        put(w, 10)
+    }
+}
+
+fn folded(w: Vec<u32>, fold: bool, n: usize) -> Vec<u32>
+    ensures { result ≡ specs.folded w fold n }
+{
+    if (fold && (0 < n)) {
+        if (n == 1) {
+            put(w, 32)
+        } else {
+            breaks(w, dec(n))
+        }
+    } else {
+        breaks(w, n)
+    }
+}
+
+fn blank(xs: &[u32]) -> bool
+    ensures { result ≡ specs.blank xs.now }
+{
+    ((xs.len() == 0) || (initial(xs) == 35))
+}
+
+fn mark(xs: &[u32], c: usize, x: u32) -> bool
+    ensures { result ≡ specs.mark xs.now c x }
+{
+    ((c == 1) && (initial(xs) == x) && (at(xs, 1) == x) && (at(xs, 2) == x) && gap(at(xs, 3)))
+}
+
+fn following(f: Frame, out: Vec<Event>, xs: &[u32], l: usize, c: usize) -> State
+    ensures { result ≡ specs.following f out xs.now l c }
+{
+    if blank(xs) {
+        State::Work(f, out, Mode::Next)
+    } else if mark(xs, c, 46) {
+        if ending(skip(xs, 3)) {
+            State::Work(Frame::Root, close(f, out), Mode::Ended)
+        } else {
+            State::Fail(l, 4, Reason::End)
+        }
+    } else if (initial(xs) == 9) {
+        State::Fail(l, c, Reason::Tab)
+    } else {
+        parse(xs, align(f, out, l, c, dash(xs)), l, c)
+    }
+}
+
+fn child(f: Frame, out: Vec<Event>, xs: &[u32], l: usize, c: usize) -> State
+    ensures { result ≡ specs.child f out xs.now l c }
+{
+    if blank(xs) {
+        State::Work(f, out, Mode::Need)
+    } else if (initial(xs) == 9) {
+        State::Fail(l, c, Reason::Tab)
+    } else if ((column(&f) < c) || ((column(&f) == c) && dash(xs) && !sequence(&f))) {
+        parse(xs, State::Work(f, out, Mode::Free), l, c)
+    } else {
+        State::Fail(l, c, Reason::Empty)
+    }
+}
+
+fn more(s: Lex, f: Frame, out: Vec<Event>, l: usize, c: usize, xs: &[u32], j: usize, k: usize, w: Vec<u32>, n: usize) -> State
+    ensures { result ≡ specs.more s f out l c xs.now j k w n }
+{
+    match s {
+        Lex::Token(t, _, width) => {
+            if ((width == 0) || !ending(skip(xs, width))) {
+                State::Fail(l, plus(c, width), Reason::Colon)
+            } else {
+                let v = join(if (n == 0) {
+                            put(w, 32)
+                        } else {
+                            breaks(w, n)
+                        }, &t);
+                if (content(skip(xs, width)) == 35) {
+                    State::Work(f, emit(out, Event::Leaf(j, k, true, v)), Mode::Next)
+                } else {
+                    State::Work(f, out, Mode::Prose(j, k, v, 0))
+                }
+            }
+        }
+        _ => {
+            State::Fail(l, c, Reason::Extra)
+        }
+    }
+}
+
+fn prose(f: Frame, out: Vec<Event>, l: usize, c: usize, xs: &[u32], j: usize, k: usize, w: Vec<u32>, n: usize) -> State
+    ensures { result ≡ specs.prose f out l c xs.now j k w n }
+{
+    if (xs.len() == 0) {
+        State::Work(f, out, Mode::Prose(j, k, w, inc(n)))
+    } else if ((initial(xs) == 35) || !(column(&f) < c) || mark(xs, c, 46)) {
+        following(f, emit(out, Event::Leaf(j, k, true, w)), xs, l, c)
+    } else if (initial(xs) == 9) {
+        State::Fail(l, c, Reason::Tab)
+    } else {
+        more(scan(xs, Lex::Bare(Vec::new(), 0), 0, false), f, out, l, c, xs, j, k, w, n)
+    }
+}
+
+fn body(f: Frame, out: Vec<Event>, xs: &[u32], l: usize, i: usize, newline: bool, j: usize, k: usize, fold: bool, ch: u32, width: usize, leading: usize, deeper: bool, n: usize, w: Vec<u32>) -> State
+    ensures { result ≡ specs.body f out xs.now l i newline j k fold ch width leading deeper n w }
+{
+    let indent = if (width == 0) {
+            i
+        } else {
+            width
+        };
+    if ((i == xs.len()) && ((width == 0) || !(width < i))) {
+        State::Work(f, out, Mode::Literal(j, k, fold, ch, width, if (leading < i) {
+                    i
+                } else {
+                    leading
+                }, deeper, if newline {
+                    inc(n)
+                } else {
+                    n
+                }, w))
+    } else if ((i < column(&f)) || (i == 0)) {
+        following(f, emit(out, Event::Leaf(j, k, false, chomp(w, ch, n))), skip(xs, i), l, inc(i))
+    } else if ((i < indent) || (indent < leading)) {
+        State::Fail(l, inc(i), Reason::Indent)
+    } else {
+        let more_space = ((indent < i) || (at(xs, indent) == 9));
+        let can_fold = (fold && !deeper && !more_space && (0 < w.len()));
+        let v = join(folded(w, can_fold, n), skip(xs, indent));
+        State::Work(f, out, Mode::Literal(j, k, fold, ch, indent, 0, more_space, if newline {
+                    1
+                } else {
+                    0
+                }, v))
+    }
+}
+
+fn resume(m: Mode, f: Frame, out: Vec<Event>, raw: &[u32], l: usize, i: usize, newline: bool) -> State
+    ensures { result ≡ specs.resume m f out raw.now l i newline }
+{
+    match m {
+        Mode::Start => {
+            if blank(skip(raw, i)) {
+                State::Work(f, out, Mode::Start)
+            } else if mark(raw, inc(i), 45) {
+                if ending(skip(raw, 3)) {
+                    State::Work(f, out, Mode::Need)
+                } else {
+                    State::Fail(l, 4, Reason::Header)
+                }
+            } else {
+                child(f, out, skip(raw, i), l, inc(i))
+            }
+        }
+        Mode::Need => {
+            child(f, out, skip(raw, i), l, inc(i))
+        }
+        Mode::Next => {
+            following(f, out, skip(raw, i), l, inc(i))
+        }
+        Mode::Ended => {
+            if blank(skip(raw, i)) {
+                State::Work(f, out, Mode::Ended)
+            } else {
+                State::Fail(l, inc(i), Reason::End)
+            }
+        }
+        Mode::Prose(j, k, w, n) => {
+            prose(f, out, l, inc(i), skip(raw, i), j, k, w, n)
+        }
+        Mode::Literal(j, k, b, ch, width, lead, d, n, w) => {
+            body(f, out, raw, l, i, newline, j, k, b, ch, width, lead, d, n, w)
+        }
+        _ => {
+            State::Fail(l, inc(i), Reason::Flow)
+        }
+    }
+}
+
+fn line(s: State, xs: &[u32], l: usize, newline: bool) -> State
+    ensures { result ≡ specs.line s xs.now l newline }
+{
+    match s {
+        State::Fail(j, k, e) => {
+            State::Fail(j, k, e)
+        }
+        State::Work(f, out, m) => {
+            resume(m, f, out, xs, l, margin(xs), newline)
+        }
+    }
+}
+
+fn done(m: Mode, f: Frame, out: Vec<Event>, l: usize, c: usize) -> Answer
+    ensures { result ≡ specs.done m f out l c }
+{
+    match m {
+        Mode::Next => {
+            Answer::Document(close(f, out))
+        }
+        Mode::Ended => {
+            Answer::Document(out)
+        }
+        Mode::Prose(j, k, w, _) => {
+            Answer::Document(close(f, emit(out, Event::Leaf(j, k, true, w))))
+        }
+        Mode::Literal(j, k, _, ch, _, _, _, n, w) => {
+            Answer::Document(close(f, emit(out, Event::Leaf(j, k, false, chomp(w, ch, n)))))
+        }
+        _ => {
+            Answer::Refused(l, c, Reason::Empty)
+        }
+    }
+}
+
+fn answer(s: State, l: usize, c: usize) -> Answer
+    ensures { result ≡ specs.answer s l c }
+{
+    match s {
+        State::Fail(j, k, e) => {
+            Answer::Refused(j, k, e)
+        }
+        State::Work(f, out, m) => {
+            done(m, f, out, l, c)
+        }
+    }
+}
+
+fn allowed(x: u32) -> bool
+    ensures { result ≡ specs.allowed x }
+{
+    (scalar(x) && ((x == 9) || (31 < x)) && ((x < 127) || (159 < x)) && !((x == 65279) || (x == 65534) || (x == 65535) || (x == 8232) || (x == 8233)))
+}
+
+// The input is a Unicode document with LF breaks. Coordinates count from one.
+
+pub fn read(text: &[u32]) -> Answer
+    ensures { result ≡ specs.document text.now }
+{
+    let mut state = State::Work(Frame::Root, Vec::new(), Mode::Start);
+    let mut raw = Vec::new();
+    let mut l = 1;
+    let mut c = 1;
+    for &x in text {
+        if x == 10 {
+            state = line(state, &raw, l, true);
+            raw = Vec::new();
+            l = inc(l);
+            c = 1;
+        } else if allowed(x) {
+            raw.push(x);
+            c = inc(c);
+        } else {
+            return Answer::Refused(l, c, Reason::Control);
+        }
+    }
+    if raw.len() != 0 {
+        state = line(state, &raw, l, false);
+    }
+    answer(state, l, c)
 }
 

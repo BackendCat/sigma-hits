@@ -8,8 +8,9 @@ from Rattle.grammar.types use
     Digits, Token, Invalid, Event, Open, Key, Leaf, Close, Frame, Root, BlockMap,
     BlockList, FlowMap, FlowList, Mode, Start, Need, Next, Ended, Prose,
     Literal, Free, Sibling, Child, Value, FlowKey, FlowValue, FlowItem, After,
-    ColonDue, State, Work, Fail, Cursor, Move, Halt
+    ColonDue, State, Work, Fail, Cursor, Move, Halt, Answer, Document, Refused
 from Rattle.core.specs.Sequences.Search use starts_with
+from Prim.Native.Nat use suc, zero
 
 
 -- Positions saturate above the file limit.
@@ -445,4 +446,162 @@ abbrev pub tokens : List ℕ → Cursor → ℕ → ℕ → Bool → State
 tokens [] cursor l c spaced = finish_cursor cursor l c
 tokens (x ∷ xs) cursor l c spaced =
   tokens xs (advance cursor l c (x ∷ xs) spaced) l (inc c) (ws x)
+
+abbrev pub newlines : ℕ → List ℕ
+newlines zero = []
+newlines (suc n) = 10 ∷ newlines n
+
+abbrev pub margin : List ℕ → ℕ
+margin [] = 0
+margin (x ∷ xs) = cond (eqb x 32) (1 + margin xs) 0
+
+-- YAML 1.2.2 sections 8.1.1 and 8.1.3. Delay line breaks until the next content line.
+
+abbrev pub chomp : (List ℕ) → ℕ → ℕ → (List ℕ)
+chomp w ch n =
+  (cond (eqb ch 43) (w ++ (newlines n))
+  (cond ((eqb ch 45) || (eqb n 0) || (eqb (length w) 0))
+      w
+      (put w 10)))
+
+abbrev pub folded : (List ℕ) → Bool → ℕ → (List ℕ)
+folded w fold n =
+  (cond (fold && (ltb 0 n))
+      (cond (eqb n 1)
+          (put w 32)
+          (w ++ (newlines (dec n))))
+      (w ++ (newlines n)))
+
+abbrev pub blank : (List ℕ) → Bool
+blank xs =
+  ((eqb (length xs) 0) || (eqb (initial xs) 35))
+
+abbrev pub mark : (List ℕ) → ℕ → ℕ → Bool
+mark xs c x =
+  ((eqb c 1) && (eqb (initial xs) x) && (eqb (at xs 1) x) && (eqb (at xs 2) x) && (gap (at xs 3)))
+
+abbrev pub following : Frame → (List Event) → (List ℕ) → ℕ → ℕ → State
+following f out xs l c =
+  (cond (blank xs) (Work f out Next)
+  (cond (mark xs c 46) (cond (ending (drop 3 xs))
+          (Work Root (close f out) Ended)
+          (Fail l 4 End))
+  (cond (eqb (initial xs) 9)
+      (Fail l c Tab)
+      (tokens xs (Move 0 (align f out l c (dash xs))) l c false))))
+
+abbrev pub child : Frame → (List Event) → (List ℕ) → ℕ → ℕ → State
+child f out xs l c =
+  (cond (blank xs) (Work f out Need)
+  (cond (eqb (initial xs) 9) (Fail l c Tab)
+  (cond ((ltb (column f) c) || ((eqb (column f) c) && (dash xs) && (not (sequence f))))
+      (tokens xs (Move 0 (Work f out Free)) l c false)
+      (Fail l c Empty))))
+
+abbrev pub more : Lex → Frame → (List Event) → ℕ → ℕ → (List ℕ) → ℕ → ℕ → (List ℕ) → ℕ → State
+more (Token t _ width) f out l c xs j k w n =
+  (cond ((eqb width 0) || (not (ending (drop width xs))))
+      (Fail l (plus c width) Colon)
+      (let v = ((cond (eqb n 0)
+                  (put w 32)
+                  (w ++ (newlines n))) ++ t) in
+      (cond (eqb (content (drop width xs)) 35)
+          (Work f (emit out (Leaf j k true v)) Next)
+          (Work f out (Prose j k v 0)))))
+more _ f out l c xs j k w n =
+  (Fail l c Extra)
+
+abbrev pub prose : Frame → (List Event) → ℕ → ℕ → (List ℕ) → ℕ → ℕ → (List ℕ) → ℕ → State
+prose f out l c xs j k w n =
+  (cond (eqb (length xs) 0) (Work f out (Prose j k w (inc n)))
+  (cond ((eqb (initial xs) 35) || (not (ltb (column f) c)) || (mark xs c 46)) (following f (emit out (Leaf j k true w)) xs l c)
+  (cond (eqb (initial xs) 9)
+      (Fail l c Tab)
+      (more (scan xs (Bare [] 0) 0 false) f out l c xs j k w n))))
+
+abbrev pub body : Frame → (List Event) → (List ℕ) → ℕ → ℕ → Bool → ℕ → ℕ → Bool → ℕ → ℕ → ℕ → Bool → ℕ → (List ℕ) → State
+body f out xs l i newline j k fold ch width leading deeper n w =
+  (let indent = (cond (eqb width 0)
+          i
+          width) in
+  (cond ((eqb i (length xs)) && ((eqb width 0) || (not (ltb width i)))) (Work f out (Literal j k fold ch width (cond (ltb leading i)
+                  i
+                  leading) deeper (cond newline
+                  (inc n)
+                  n) w))
+  (cond ((ltb i (column f)) || (eqb i 0)) (following f (emit out (Leaf j k false (chomp w ch n))) (drop i xs) l (inc i))
+  (cond ((ltb i indent) || (ltb indent leading))
+      (Fail l (inc i) Indent)
+      (let more_space = ((ltb indent i) || (eqb (at xs indent) 9)) in
+      (let can_fold = (fold && (not deeper) && (not more_space) && (ltb 0 (length w))) in
+      (let v = ((folded w can_fold n) ++ (drop indent xs)) in
+      (Work f out (Literal j k fold ch indent 0 more_space (cond newline
+                  1
+                  0) v)))))))))
+
+abbrev pub resume : Mode → Frame → (List Event) → (List ℕ) → ℕ → ℕ → Bool → State
+resume Start f out raw l i newline =
+  (cond (blank (drop i raw)) (Work f out Start)
+  (cond (mark raw (inc i) 45)
+      (cond (ending (drop 3 raw))
+          (Work f out Need)
+          (Fail l 4 Header))
+      (child f out (drop i raw) l (inc i))))
+resume Need f out raw l i newline =
+  (child f out (drop i raw) l (inc i))
+resume Next f out raw l i newline =
+  (following f out (drop i raw) l (inc i))
+resume Ended f out raw l i newline =
+  (cond (blank (drop i raw))
+      (Work f out Ended)
+      (Fail l (inc i) End))
+resume (Prose j k w n) f out raw l i newline =
+  (prose f out l (inc i) (drop i raw) j k w n)
+resume (Literal j k b ch width lead d n w) f out raw l i newline =
+  (body f out raw l i newline j k b ch width lead d n w)
+resume _ f out raw l i newline =
+  (Fail l (inc i) Flow)
+
+abbrev pub line : State → (List ℕ) → ℕ → Bool → State
+line (Fail j k e) xs l newline =
+  (Fail j k e)
+line (Work f out m) xs l newline =
+  (resume m f out xs l (margin xs) newline)
+
+abbrev pub done : Mode → Frame → (List Event) → ℕ → ℕ → Answer
+done Next f out l c =
+  (Document (close f out))
+done Ended f out l c =
+  (Document out)
+done (Prose j k w _) f out l c =
+  (Document (close f (emit out (Leaf j k true w))))
+done (Literal j k _ ch _ _ _ n w) f out l c =
+  (Document (close f (emit out (Leaf j k false (chomp w ch n)))))
+done _ f out l c =
+  (Refused l c Empty)
+
+abbrev pub answer : State → ℕ → ℕ → Answer
+answer (Fail j k e) l c =
+  (Refused j k e)
+answer (Work f out m) l c =
+  (done m f out l c)
+
+abbrev pub allowed : ℕ → Bool
+allowed x =
+  ((scalar x) && ((eqb x 9) || (ltb 31 x)) && ((ltb x 127) || (ltb 159 x)) && (not ((eqb x 65279) || (eqb x 65534) || (eqb x 65535) || (eqb x 8232) || (eqb x 8233))))
+
+-- The input is a Unicode document with LF breaks. Coordinates count from one.
+
+abbrev pub lines : List ℕ → State → List ℕ → ℕ → ℕ → Answer
+lines [] state raw l c =
+  answer (cond (eqb (length raw) 0) state (line state raw l false)) l c
+lines (x ∷ xs) state raw l c =
+  cond (eqb x 10)
+    (lines xs (line state raw l true) [] (inc l) 1)
+    (cond (allowed x)
+      (lines xs state (put raw x) l (inc c))
+      (Refused l c Control))
+
+abbrev pub document : List ℕ → Answer
+document text = lines text (Work Root [] Start) [] 1 1
 
