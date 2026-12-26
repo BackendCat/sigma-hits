@@ -84,6 +84,40 @@ literal also takes at most linear work in text length times expression size.
 | The hits are the same whether a rule runs alone or with all others. | proof for the matching, tests for the program | `every_hit`; [tests/sigmahq.py](../tests/sigmahq.py) |
 | If the output is closed or its disk is full, the status isn't 0. | tests | `streams` |
 
+## Resource limits
+
+The tests in `program.py` check selected limits at the command line. The
+following work estimates come from reading the implementation.
+
+- One rule file and one input line each fit in 4 MiB. The line limit
+  includes LF if present. A flat event can fit evtx's 8 MiB limit and
+  exceed this one. A skipped line adds 2 to the status. Check `record_errors` as well as `complete`. With
+  `--windows`, an upstream omission reported by evtx also adds 2 to the
+  status, even when the count agrees.
+- A Windows record can have 1024 fields, other records 256. The
+  duplicate check compares each name with later names, at most 523776
+  pairs for Windows and 32640 otherwise. Integers have at most 128
+  characters. Arrays and nested objects are refused.
+- Rule folders allow 128 levels. YAML allows depth 32 and 4096 keys per
+  map. Conditions and regex groups allow depth 64. Base64 and
+  base64offset take at most 65536 bytes of literal input.
+- A rule has 4194304 expansion units. A charged scalar costs its UTF-8
+  length plus eight. Each use of a regular expression also costs 32
+  units per compiled cell. The limits are 4096 source bytes, 1000 per
+  repeat count and 8192 expanded cells. See [rule reading](reading.md#rules).
+- A general wildcard uses two rows of pattern length plus one. Work
+  grows with pattern length times field length, summed across tests
+  and rules. A substring search can also compare the needle at many
+  positions. There is no overall rule count or matching time limit.
+- For C distinct channels without a rule, lookup takes logarithmically
+  many name comparisons in C. The index and report keep channel names
+  and counts in memory. The number of distinct names has no fixed cap.
+- JSON output repeats the entire record per hit. After appending a
+  complete hit that takes the buffer over 1 MiB the program writes
+  the batch. Pending bytes can therefore reach 1 MiB plus one hit.
+  This does not cap total output, rule storage or the final report.
+  See `cost` in [the program tests](../tests/program.py).
+
 ## What we rely on
 
 - **Rattle's compiler and AnTT.** An error there could make a proof worth nothing. The tests don't use them for their expectations.

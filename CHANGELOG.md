@@ -1,13 +1,19 @@
 # Changelog
 
+## 0.2.1 - 2026-12-26
+
+- Look up channels without rules in a sorted index. The report keeps
+  the order in which they first appeared.
+- Write complete JSON hits as soon as the pending batch exceeds 1 MiB.
+  One record can still produce many hits. See [limits](docs/guarantees.md#resource-limits).
+- Reuse two rows when matching wildcards against long fields.
+
 ## 0.2.0
 
 - Search fields and keywords with [regular expressions](docs/meaning.md#regular-expressions), including lists, `all` and negation.
 - Wildcards and text modifiers such as `startswith` now also match numbers in a record. In 0.1.0 `EventID: '46*'` never hit.
 - Mark and count hits on events that evtx 0.2.0 found hidden in the log. The summary of `--json` has a new number, `hidden`.
 - Read an omitted value in a YAML block map as `null`. Quoted empty text stays distinct.
-- A log with a new channel in each record no longer takes time that grows with the square of its size.
-- With `--json`, hits are written every 1 MiB, so a long record that fulfils many rules takes little memory.
 - Run 2,861 of SigmaHQ's 2,879 Windows rules at `7e5653f`. All 444 scored logs give the expected counts.
 
 ## 0.1.0 - 2026-12-26
