@@ -1,0 +1,108 @@
+use document::{At, Node, Parsed};
+use sigma::{Pattern, Probe, Rule};
+use std::net::{Ipv4Addr, Ipv6Addr};
+use super::{combine, symbols};
+
+// A family symbol keeps the two /0 networks disjoint.
+pub fn address(text: &str) -> Vec<u32> {
+    if let Ok(ip) = text.parse::<Ipv4Addr>() {
+        return bits(4, &ip.octets());
+    }
+    if let Ok(ip) = text.parse::<Ipv6Addr>() {
+        return bits(6, &ip.octets());
+    }
+    Vec::new()
+}
+
+fn bits(family: u32, bytes: &[u8]) -> Vec<u32> {
+    let mut out = vec![family];
+    for &byte in bytes {
+        for shift in 0..8 {
+            out.push(((byte >> (7 - shift)) & 1) as u32);
+        }
+    }
+    out
+}
+
+pub fn network(node: &Node, slot: usize) -> Parsed<Rule> {
+    let at = node.at;
+    let Some((ip, length)) = node.text()?.split_once('/') else {
+        return Err(at.error("cidr needs an address and prefix length"));
+    };
+    let mut prefix = address(ip);
+    let Ok(n) = length.parse::<usize>() else {
+        return Err(at.error("invalid cidr prefix length"));
+    };
+    if n >= prefix.len() || length.starts_with('+') {
+        return Err(at.error("invalid cidr address or prefix length"));
+    }
+    prefix.truncate(n + 1);
+    Ok(Rule::Test(Probe::Field(slot, Pattern::Prefix(prefix))))
+}
+
+pub fn encoded(text: &str, at: At, slot: usize, wide: bool) -> Parsed<Rule> {
+    if text.contains('*') || text.contains('?') || text.len() > 65536 {
+        return Err(at.error("base64offset needs literal text up to 65536 bytes"));
+    }
+    let mut input = Vec::new();
+    if wide {
+        for unit in text.encode_utf16() {
+            input.extend_from_slice(&unit.to_le_bytes());
+        }
+    } else {
+        input.extend_from_slice(text.as_bytes());
+    }
+
+    let mut terms = Vec::new();
+    for skip in [0usize, 4, 2] {
+        let fragment = stable(&input, skip);
+        if fragment.is_empty() {
+            return Err(at.error("base64offset value too short"));
+        }
+        let needle = Pattern::Substring(symbols(&fragment, false, false));
+        terms.push(Rule::Test(Probe::Field(slot, needle)));
+    }
+    combine(terms, false, at)
+}
+
+// RFC 4648 section 4. Keep complete sextets wholly inside the known bytes.
+fn stable(input: &[u8], mut skip: usize) -> String {
+    let alphabet = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::new();
+    let mut sextet = 0usize;
+    let mut used = 0;
+    for &byte in input {
+        for bit in 0..8 {
+            if skip > 0 {
+                skip -= 1;
+                continue;
+            }
+            sextet = 2 * sextet + ((byte >> (7 - bit)) & 1) as usize;
+            used += 1;
+            if used == 6 {
+                out.push(alphabet[sextet] as char);
+                used = 0;
+                sextet = 0;
+            }
+        }
+    }
+    out
+}
+
+pub fn base64(text: &str, at: At, slot: usize) -> Parsed<Rule> {
+    if text.contains('*') || text.contains('?') || text.is_empty() || text.len() > 65536 {
+        return Err(at.error("base64 needs nonempty literal text up to 65536 bytes"));
+    }
+    let mut input = text.as_bytes().to_vec();
+    let pad = (3 - input.len() % 3) % 3;
+    for _ in 0..pad {
+        input.push(0);
+    }
+    let mut encoded = stable(&input, 0);
+    encoded.truncate(encoded.len() - pad);
+    for _ in 0..pad {
+        encoded.push('=');
+    }
+    let pattern = Pattern::Substring(symbols(&encoded, false, false));
+    Ok(Rule::Test(Probe::Field(slot, pattern)))
+}

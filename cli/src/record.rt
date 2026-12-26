@@ -35,7 +35,13 @@ pub fn project(line: &[u8], book: &Book) -> Result<Record, &'static str> {
     for view in &book.views {
         let cell = match event.get(&view.name) {
             None => Value::Absent,
-            Some(Json::String(s)) => Value::Text(symbols(s, view.cased, view.windash)),
+            Some(Json::String(s)) => {
+                if view.network {
+                    Value::Text(rules::address(s))
+                } else {
+                    Value::Text(symbols(s, view.cased, view.windash))
+                }
+            }
             Some(Json::Number(n)) => Value::Scalar(integer(n.as_str())),
             Some(Json::Null) => Value::Scalar(vec![0]),
             Some(Json::Bool(b)) => Value::Scalar(vec![1, if *b { 1 } else { 0 }]),

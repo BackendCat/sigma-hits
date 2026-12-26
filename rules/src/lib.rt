@@ -5,6 +5,8 @@ mod atom;
 mod condition;
 mod fold;
 mod text;
+mod transform;
+pub use transform::address;
 
 use document::{At, Entry, Kind, Node, Parsed};
 use sigma::{Plan, Probe, Rule};
@@ -174,22 +176,51 @@ impl<'a> Scope<'a> {
         Err(node.at.error("expected a nonempty keyword"))
     }
 
-    fn slot(&mut self, name: &str, cased: bool, windash: bool) -> usize {
+    fn slot(&mut self, name: &str, cased: bool, windash: bool, network: bool) -> usize {
         let mut index = 0;
         while index < self.views.len() {
             let view = &self.views[index];
-            if view.name == name && view.cased == cased && view.windash == windash {
+            if view.name == name && view.cased == cased && view.windash == windash && view.network == network {
                 break;
             }
             index += 1;
         }
         if index == self.views.len() {
-            self.views.push(View { name: String::from(name), cased, windash });
+            self.views.push(View { name: String::from(name), cased, windash, network });
         }
         if !self.slots.contains(&index) {
             self.slots.push(index);
         }
         index
+    }
+
+    fn transform(&mut self, node: &Node, name: &str, slot: usize, mods: &[&str]) -> Parsed<Rule> {
+        let mut terms = Vec::new();
+        for item in parts(node) {
+            self.spend(item)?;
+            let Atom::Text(s) = resolve(item)? else {
+                return Err(item.at.error("expected text operand"));
+            };
+            let term = match mods {
+                ["cidr"] => transform::network(item, slot)?,
+                ["fieldref"] | ["fieldref", "contains"] => {
+                    if s.is_empty() || s.trim() != s || s.bytes().any(|b| b < 32) {
+                        return Err(item.at.error("invalid fieldref name"));
+                    }
+                    let other = self.slot(s, false, false, false);
+                    Rule::Test(Probe::Compare(slot, other, mods.len() == 2))
+                }
+                ["base64", "contains"] => transform::base64(s, item.at, slot)?,
+                ["base64offset", "contains"] |
+                ["wide", "base64offset", "contains"] |
+                ["utf16le", "base64offset", "contains"] => {
+                    transform::encoded(s, item.at, slot, mods.len() == 3)?
+                }
+                _ => return Err(item.at.error(&format!("unsupported modifier chain on {name}"))),
+            };
+            terms.push(term);
+        }
+        combine(terms, false, node.at)
     }
 
     fn attribute(&mut self, entry: &Entry) -> Parsed<Rule> {
@@ -228,6 +259,8 @@ impl<'a> Scope<'a> {
                     position = token;
                 }
                 "windash" | "cased" | "all" | "exists" => {}
+                "cidr" | "wide" | "utf16le" | "base64" | "base64offset" | "fieldref" => {}
+                "expand" => return Err(at.error(&format!("expand needs placeholder values on {name}"))),
                 _ => return Err(at.error(&format!("unsupported modifier {token} on {name}"))),
             }
             mods.push(token);
@@ -235,7 +268,12 @@ impl<'a> Scope<'a> {
 
         let cased = mods.contains(&"cased");
         let windash = mods.contains(&"windash");
-        let slot = self.slot(name, cased, windash);
+        let network = mods.contains(&"cidr");
+        let slot = self.slot(name, cased, windash, network);
+        if network || mods.contains(&"base64") || mods.contains(&"fieldref") || mods.contains(&"base64offset") ||
+            mods.contains(&"wide") || mods.contains(&"utf16le") {
+            return self.transform(node, name, slot, &mods);
+        }
         if mods.contains(&"exists") {
             self.spend(node)?;
             if mods.len() == 1 {

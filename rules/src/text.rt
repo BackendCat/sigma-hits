@@ -8,6 +8,7 @@ pub struct View {
     pub name: String,
     pub cased: bool,
     pub windash: bool,
+    pub network: bool,
 }
 
 pub fn symbols(text: &str, cased: bool, windash: bool) -> Vec<u32> {
