@@ -189,9 +189,8 @@ supply their own expressions and flags. This leaves no common Unicode table.
   shorthand classes normally use ASCII.
 - [Elasticsearch regexp](https://www.elastic.co/docs/reference/query-languages/query-dsl/regexp-syntax)
   matches a whole term. Lucene has no `^` or `$` anchors.
-- SQLite needs a function for `REGEXP`. [Zircolite](https://github.com/wagga40/Zircolite/blob/master/docs/Internals.md)
-  uses [Python regular expressions](https://docs.python.org/3/library/re.html),
-  whose text classes are Unicode by default.
+- SQLite needs a function for `REGEXP`. [Zircolite 4.12.0](https://github.com/wagga40/Zircolite/blob/v4.12.0/docs/Internals.md#the-regexp-function)
+  validates with Python `re` and matches with `regex` under a time limit.
 
 We ran these probes on a JSON process event. Each test had its own
 delimiters in `CommandLine`. Zircolite got SQL with inline flags.
