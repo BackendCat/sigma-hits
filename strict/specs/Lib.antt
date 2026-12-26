@@ -1,0 +1,42 @@
+from Rattle.core.specs.Sequences.Search use starts_with
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌*◌
+from Rattle.coilson.types use
+  Array, Object, String, tree-Json as Json,
+  tree-Json-Object-pair as Member, tree-Json-Object-pair-list as Members,
+  tree-Json-Object-pair-list-cons as member-cons, tree-Json-Object-pair-list-nil as member-nil,
+  tree-Json-Object-pair-make as member-make, tree-Json-list as Items,
+  tree-Json-list-cons as item-cons, tree-Json-list-nil as item-nil
+from native.List use length
+from std.Bool use Bool, true, false, cond, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, some, none
+from native.Bool use leb, eqb
+from Rattle.coilson.specs.Find use member_of
+from Rattle.coilson.specs.Read use read, AreUtf8
+from std.Path use ◌≡◌
+
+abbrev pub fresh : List ℕ → Members → Bool
+fresh key member-nil = true
+fresh key (member-cons (member-make name _) rest) =
+  cond (eqb (length name) (length key) && starts_with eqb name key) false (fresh key rest)
+
+-- Compare decoded names, including in members outside the claims.
+abbrev mutual
+  pub unique : Json → Bool
+  unique (Object m) = fields m
+  unique (Array a) = elements a
+  unique _ = true
+
+  pub elements : Items → Bool
+  elements item-nil = true
+  elements (item-cons x xs) = unique x && elements xs
+
+  pub field : Member → Members → Bool
+  field (member-make name value) rest = fresh name rest && unique value
+
+  pub fields : Members → Bool
+  fields member-nil = true
+  fields (member-cons m ms) = field m ms && fields ms
+
+abbrev pub Strict : List ℕ → Json → Type 0
+Strict text j = (read 128 text ≡ some j) × AreUtf8 j × (unique j ≡ true)

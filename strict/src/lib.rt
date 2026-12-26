@@ -1,0 +1,58 @@
+//! From attested/statement. Reject repeated decoded names before lookup.
+
+#![targets("x86_64-linux")]
+#![total]
+
+use coilson::Json;
+
+ghost { from Rattle.coilson.types use tree-Json-Object-pair-list-back as members };
+
+fn fresh(key: &[u8], fields: &[(String, Json)]) -> bool
+    ensures { result ≡ specs.fresh key.now (members fields.now) }
+{
+    for (name, _) in fields {
+        if name.len() == key.len() && name.as_bytes().starts_with(key) {
+            return false;
+        }
+    }
+    true
+}
+
+pub fn unique(value: &Json) -> bool
+    ensures { result ≡ specs.unique value.now }
+{
+    match value {
+        Json::Array(items) => {
+            for item in items {
+                if !unique(item) {
+                    return false;
+                }
+            }
+            return true;
+        }
+        Json::Object(fields) => {
+            let mut rest = fields.as_slice();
+            while let [(key, child), tail @ ..] = rest {
+                if !fresh(key.as_bytes(), tail) || !unique(child) {
+                    return false;
+                }
+                rest = tail;
+            }
+            return true;
+        }
+        _ => {}
+    }
+    true
+}
+
+pub fn strict(text: &[u8]) -> Option<Json>
+    ensures { (j : _) → (result ≡ Some j) ↔ specs.Strict text.now j }
+{
+    let Some(value) = coilson::read(text) else {
+        return None;
+    };
+    if unique(&value) {
+        return Some(value);
+    }
+    None
+}

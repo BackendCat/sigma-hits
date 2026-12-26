@@ -1,0 +1,15 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
+
+from Rattle.strict.crate.needs use unique-returns-in-Object-goal
+from RattleGenerated.Prelude use List, [], length, ℕ, ◌<◌, ◌≡◌, ◌∷◌, refl
+
+pub ruleset default_tactic = (auto, with_elements, with_lists)
+empty {ℓ} : {A : Type ℓ} (xs : List A) → length xs < 1 → xs ≡ []
+empty [] h = refl
+empty (x ∷ xs) h = absurd omega
+
+pub unique-returns-in-Object {𝓁} : unique-returns-in-Object-goal {𝓁}
+unique-returns-in-Object known = grind (empty known.loop-rest.rest.now known.if-len-ge1.is)

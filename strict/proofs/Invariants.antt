@@ -1,0 +1,55 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ℕ, ◌+◌, ◌≤◌, ◌-◌, ◌<◌
+from Rattle.coilson.types use
+  Array, Object, tree-Json as Json,
+  tree-Json-Object-pair as Member, tree-Json-Object-pair-list as Members,
+  tree-Json-Object-pair-list-back as pairs, tree-Json-list-back as items,
+  tree-Json-Object-pair-list-cons as member-cons, tree-Json-Object-pair-list-nil as member-nil,
+  tree-Json-Object-pair-make as member-make, tree-Json-list as Items,
+  tree-Json-list-cons as item-cons, tree-Json-list-nil as item-nil
+from Rattle.strict.crate.given use fresh-given, unique-given
+from Rattle.strict.specs use fresh as absent, fields, elements
+from RattleOwnership.References use RefValue
+from native.List use length, get_elem?
+from std.List use List, []
+from std.Option use some
+from std.Logic use ◌≢◌
+from std.Path use ◌≡◌
+
+abbrev mutual
+  pub size : Json → ℕ
+  size (Object m) = 1 + width m
+  size (Array a) = 1 + count a
+  size _ = 1
+
+  pub width : Members → ℕ
+  width member-nil = 0
+  width (member-cons x xs) = weight x + width xs
+
+  pub weight : Member → ℕ
+  weight (member-make _ x) = size x
+
+  pub count : Items → ℕ
+  count item-nil = 0
+  count (item-cons x xs) = size x + count xs
+
+abbrev pub unique-size : RefValue Json → ℕ
+unique-size value = size value.now
+
+abbrev pub fresh {𝓁} : fresh-given {𝓁, _}
+fresh = record {
+  loop-name = λ now. absent now.key.now (pairs now.name-iterator) ≡ absent now.key.now (pairs now.fields.now);
+}
+
+abbrev pub unique {𝓁} : unique-given {𝓁, _}
+unique = record {
+  loop-item = λ now.
+    (elements (items now.item-iterator) ≡ elements (items now.items.now))
+    × (count (items now.item-iterator) ≤ count (items now.items.now));
+  loop-rest = λ now.
+    (fields (pairs now.rest.now) ≡ fields (pairs now.fields.now))
+    × (width (pairs now.rest.now) ≤ width (pairs now.fields.now));
+  loop-rest-measure = λ now. length now.rest;
+}
