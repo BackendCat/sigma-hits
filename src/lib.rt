@@ -89,6 +89,7 @@ pub enum Probe {
     Is(usize, Vec<u32>),
     Field(usize, Pattern),
     Words(Pattern),
+    Compare(usize, usize, bool),
 }
 
 #[derive(Drop)]
@@ -202,6 +203,24 @@ fn probe(test: &Probe, fields: &[Value], words: &[Vec<u32>]) -> bool
             }
         }
         Probe::Words(pattern) => keyword(pattern, words),
+        Probe::Compare(i, j, part) => {
+            if *i >= fields.len() || *j >= fields.len() {
+                return false;
+            }
+            compare(&fields[*i], &fields[*j], *part)
+        }
+    }
+}
+
+fn compare(left: &Value, right: &Value, part: bool) -> bool
+    ensures { result ≡ specs.compare part left.now right.now }
+{
+    match (left, right) {
+        (Value::Text(x), Value::Text(y)) => {
+            if part { contains(x, y) } else { equal(x, y) }
+        }
+        (Value::Scalar(x), Value::Scalar(y)) => !part && equal(x, y),
+        _ => false,
     }
 }
 

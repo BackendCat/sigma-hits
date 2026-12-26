@@ -8,7 +8,7 @@ from native.List use get_or
 from Rattle.core.specs.Sequences.Search use starts_with, ends_with
 from Rattle.sigma.types use
     Value, Absent, Scalar, Text, Pattern, Literal, Prefix, Suffix, Substring, Wild,
-    Probe, Presence, Is, Field, Words, Rule, Test, Both, Either, Negate,
+    Probe, Presence, Is, Field, Words, Compare, Rule, Test, Both, Either, Negate,
     Plan, Check, Conjoin, Disjoin
 
 -- Tokens above the Unicode range denote one character and any string.
@@ -66,11 +66,18 @@ abbrev pub keyword : Pattern → List (List ℕ) → Bool
 keyword p [] = false
 keyword p (x ∷ xs) = matches p x || keyword p xs
 
+abbrev pub compare : Bool → Value → Value → Bool
+compare partial (Text x) (Text y) = cond partial (contains y x) (equal x y)
+compare partial (Scalar x) (Scalar y) = not partial && equal x y
+compare _ _ _ = false
+
 abbrev pub probe : Probe → List Value → List (List ℕ) → Bool
 probe (Presence k) fields words = present (get_or fields k Absent)
 probe (Is k p) fields words = scalar p (get_or fields k Absent)
 probe (Field k p) fields words = field p (get_or fields k Absent)
 probe (Words p) fields words = keyword p words
+probe (Compare i j partial) fields words =
+    compare partial (get_or fields i Absent) (get_or fields j Absent)
 
 abbrev pub meaning : Rule → List Value → List (List ℕ) → Bool
 meaning (Test p) f w = probe p f w
