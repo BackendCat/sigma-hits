@@ -92,7 +92,7 @@ Names are compared exactly, with case. For Windows events, these names are added
 If a field stands twice in an event, `evtx` names the second `Name#2`, and a rule for `Name` sees the first. `evtx` marks an event with `__partial` if it
 couldn't give it whole, or if it was hidden behind another: somebody removed it, or put it there. From version 0.2.0 on it marks an
 event inside another one with `__hidden`, and `__partial` is for damage only. Rules run on these events too and don't see the marks.
-The report counts both marks, and says at each rule how many of its hits have them. With `--json` they stand in `record`.
+Text counts both marks per rule. With `--json` count them in `record` by rule.
 
 `evtx --recover` also gives old events from unused space, with `__source` `slack`. They can be copies or come from another log. The report doesn't
 count them apart, so look at `__source` in `--json` before you rely on such a hit. Rules don't see `__source`.
