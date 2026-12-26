@@ -69,5 +69,6 @@ function. Names of tests are functions in [tests/program.py](../tests/program.py
 - **That a hit is an attack.** Read the rule: many list what else causes it.
 - **That every rule that can't hit is listed.** The program looks at which fields are there, not at which values are possible.
 - **That a rule means what its author wanted.** A field with a wrong name shows only in the list of missing fields.
-- **A bound on time.** Wildcards take the length of the pattern times the length of the text. A rule or a record made for it can be slow.
+- **A bound on time.** An event of 30,000 characters takes a tenth of a second with SigmaHQ's rules for Windows, and one of 4 MiB took 11 seconds. Somebody who fills
+  a log with such events makes you wait.
 - **Correct times.** They stand in the report as the record has them.
