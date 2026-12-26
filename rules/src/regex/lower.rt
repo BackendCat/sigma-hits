@@ -1,0 +1,207 @@
+//! Each part has two ways to finish here. A nonempty match ends at a
+//! Take, possibly followed by assertions. An empty match needs the
+//! incoming bit as well. Compute these two facts inside out, then send
+//! the incoming bits down the tree. This avoids cycles even for (a?)*.
+
+use super::{Expr, Gate, LARGE, LIMIT, Program, Read};
+
+const EVERY: usize = 0;
+const NONE: usize = 1;
+
+#[derive(Clone, Copy)]
+struct Part {
+    index: usize,
+    end: usize,
+    empty: usize,
+    minimum: usize,
+}
+
+#[derive(Clone, Copy)]
+enum Link {
+    Empty,
+    Input(usize),
+    Then(Part, Part),
+    Either(Part, Part),
+    Again(Part),
+}
+
+struct Builder {
+    code: Vec<Gate>,
+    links: Vec<Link>,
+    cost: usize,
+}
+
+pub fn compile(tree: &Expr) -> Read<Program> {
+    let mut builder = Builder { code: vec![Gate::Always, Gate::Never], links: Vec::new(), cost: 2 };
+    let root = builder.expand(tree)?;
+    let goal = builder.join(root.end, root.empty)?;
+    builder.connect(root)?;
+
+    let mut required = Vec::new();
+    necessary(tree, &mut required);
+    Ok(Program { code: builder.code, cost: builder.cost, goal, minimum: root.minimum, required })
+}
+
+impl Builder {
+    fn spend(&mut self, cells: usize) -> Read<()> {
+        if cells > LIMIT - self.cost {
+            return Err(LARGE);
+        }
+        self.cost += cells;
+        Ok(())
+    }
+
+    fn gate(&mut self, gate: Gate) -> Read<usize> {
+        self.spend(1)?;
+        let index = self.code.len();
+        self.code.push(gate);
+        Ok(index)
+    }
+
+    fn join(&mut self, a: usize, b: usize) -> Read<usize> {
+        if a == b || b == NONE || a == EVERY {
+            return Ok(a);
+        }
+        if a == NONE || b == EVERY {
+            return Ok(b);
+        }
+        self.gate(Gate::Join(a, b))
+    }
+
+    fn meet(&mut self, a: usize, b: usize) -> Read<usize> {
+        if a == b || b == EVERY || a == NONE {
+            return Ok(a);
+        }
+        if a == EVERY || b == NONE {
+            return Ok(b);
+        }
+        self.gate(Gate::Meet(a, b))
+    }
+
+    fn part(&mut self, link: Link, end: usize, empty: usize, minimum: usize) -> Read<Part> {
+        self.spend(1)?;
+        let index = self.links.len();
+        self.links.push(link);
+        Ok(Part { index, end, empty, minimum })
+    }
+
+    fn then(&mut self, a: Part, b: Part) -> Read<Part> {
+        let through = self.meet(a.end, b.empty)?;
+        let end = self.join(through, b.end)?;
+        let empty = self.meet(a.empty, b.empty)?;
+        self.part(Link::Then(a, b), end, empty, a.minimum + b.minimum)
+    }
+
+    fn either(&mut self, a: Part, b: Part) -> Read<Part> {
+        let end = self.join(a.end, b.end)?;
+        let empty = self.join(a.empty, b.empty)?;
+        self.part(Link::Either(a, b), end, empty, a.minimum.min(b.minimum))
+    }
+
+    fn expand(&mut self, node: &Expr) -> Read<Part> {
+        match node {
+            Expr::Class(neg, ranges) => {
+                self.spend(ranges.len())?;
+                let take = self.gate(Gate::Take(NONE, *neg, ranges.clone()))?;
+                self.part(Link::Input(take), take, NONE, 1)
+            }
+            Expr::Assertion(test) => {
+                let check = self.gate(test.clone())?;
+                self.part(Link::Empty, NONE, check, 0)
+            }
+            Expr::Sequence(items) | Expr::Choice(items) => {
+                let mut parts = items.iter();
+                let Some(first) = parts.next() else {
+                    return self.part(Link::Empty, NONE, EVERY, 0);
+                };
+                let mut group = self.expand(first)?;
+                for item in parts {
+                    let next = self.expand(item)?;
+                    group = if matches!(node, Expr::Sequence(_)) {
+                        self.then(group, next)?
+                    } else {
+                        self.either(group, next)?
+                    };
+                }
+                Ok(group)
+            }
+            Expr::Repeat(body, lo, hi) => {
+                let mut group = self.part(Link::Empty, NONE, EVERY, 0)?;
+                for i in 0..hi.unwrap_or(*lo + 1) {
+                    let mut next = self.expand(body)?;
+                    if i >= *lo {
+                        if hi.is_none() {
+                            next = self.part(Link::Again(next), next.end, EVERY, 0)?;
+                        } else {
+                            next.empty = EVERY;
+                            next.minimum = 0;
+                        }
+                    }
+                    group = self.then(group, next)?;
+                }
+                Ok(group)
+            }
+        }
+    }
+
+    fn connect(&mut self, root: Part) -> Read<()> {
+        let mut incoming = vec![NONE; self.links.len()];
+        incoming[root.index] = EVERY;
+        let mut i = self.links.len();
+        while i > 0 {
+            i -= 1;
+            let start = incoming[i];
+            match self.links[i] {
+                Link::Empty => {}
+                Link::Input(take) => {
+                    if let Gate::Take(source, _, _) = &mut self.code[take] {
+                        *source = start;
+                    }
+                }
+                Link::Then(a, b) => {
+                    incoming[a.index] = start;
+                    let through = self.meet(start, a.empty)?;
+                    incoming[b.index] = self.join(a.end, through)?;
+                }
+                Link::Either(a, b) => {
+                    incoming[a.index] = start;
+                    incoming[b.index] = start;
+                }
+                Link::Again(body) => {
+                    incoming[body.index] = self.join(start, body.end)?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+// A run of adjacent singleton classes must be contiguous. A required
+// child of a sequence or positive repeat occurs in every match. Stop
+// at optional children and choices, even if two arms look alike.
+fn necessary(node: &Expr, best: &mut Vec<u32>) {
+    match node {
+        Expr::Choice(arms) if arms.len() == 1 => necessary(&arms[0], best),
+        Expr::Repeat(child, lo, _) if *lo > 0 => necessary(child, best),
+        Expr::Sequence(items) => {
+            let mut run = Vec::new();
+            for item in items {
+                if let Expr::Class(false, ranges) = item {
+                    if ranges.len() == 1 && ranges[0].0 == ranges[0].1 {
+                        run.push(ranges[0].0);
+                        continue;
+                    }
+                }
+                if run.len() > best.len() {
+                    *best = run;
+                }
+                run = Vec::new();
+                necessary(item, best);
+            }
+            if run.len() > best.len() {
+                *best = run;
+            }
+        }
+        _ => {}
+    }
+}

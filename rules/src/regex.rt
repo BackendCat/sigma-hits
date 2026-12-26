@@ -1,0 +1,292 @@
+//! The small subset used in Sigma rules. Only the existence of a match
+//! matters. Neither groups nor lazy quantifiers can expose a capture.
+
+mod lower;
+
+use super::fold::FOLDS;
+use sigma::search::Gate;
+use sigma::Pattern;
+
+type Read<T> = Result<T, &'static str>;
+type Range = (u32, u32);
+const LIMIT: usize = 8192;
+const LARGE: &str = "regular expression exceeds 8192 expanded cells";
+
+enum Expr {
+    Class(bool, Vec<Range>),
+    Assertion(Gate),
+    Sequence(Vec<Expr>),
+    Choice(Vec<Expr>),
+    Repeat(Box<Expr>, usize, Option<usize>),
+}
+
+struct Reader<'a> {
+    rest: &'a str,
+    ignore_case: bool,
+    lines: bool,
+    dot_all: bool,
+    ranges: usize,
+}
+
+pub struct Program {
+    code: Vec<Gate>,
+    goal: usize,
+    minimum: usize,
+    required: Vec<u32>,
+    pub cost: usize,
+}
+
+impl Program {
+    pub fn pattern(&self) -> Pattern {
+        Pattern::Regular(self.code.clone(), self.goal, self.minimum, self.required.clone())
+    }
+}
+
+pub fn compile(source: &str, flags: &[&str]) -> Result<Program, String> {
+    if source.len() > 4096 {
+        return Err(String::from("regular expression exceeds 4096 bytes"));
+    }
+    let mut reader = Reader {
+        rest: source, ignore_case: flags.contains(&"i"), lines: flags.contains(&"m"),
+        dot_all: flags.contains(&"s"), ranges: 0,
+    };
+    match reader.parse() {
+        Ok(tree) => lower::compile(&tree).map_err(|e| String::from(e)),
+        Err(e) => Err(format!("regular expression at byte {}: {e}", source.len() - reader.rest.len())),
+    }
+}
+
+impl<'a> Reader<'a> {
+    fn peek(&self) -> Option<char> {
+        self.rest.chars().next()
+    }
+
+    fn bump(&mut self) -> Read<char> {
+        let ch = self.peek().ok_or("unexpected end")?;
+        self.rest = &self.rest[ch.len_utf8()..];
+        Ok(ch)
+    }
+
+    fn eat(&mut self, prefix: &str) -> bool {
+        if let Some(tail) = self.rest.strip_prefix(prefix) {
+            self.rest = tail;
+            true
+        } else {
+            false
+        }
+    }
+
+    fn parse(&mut self) -> Read<Expr> {
+        while self.rest.starts_with("(?i") || self.rest.starts_with("(?m") || self.rest.starts_with("(?s") {
+            self.eat("(?");
+            while !self.eat(")") {
+                match self.bump()? {
+                    'i' => self.ignore_case = true,
+                    'm' => self.lines = true,
+                    's' => self.dot_all = true,
+                    _ => return Err("unsupported inline flags or scoped group"),
+                }
+            }
+        }
+        let tree = self.expression(0)?;
+        if !self.rest.is_empty() {
+            return Err("unmatched closing parenthesis");
+        }
+        Ok(tree)
+    }
+
+    fn expression(&mut self, depth: usize) -> Read<Expr> {
+        if depth > 64 {
+            return Err("group depth exceeds 64");
+        }
+        let mut arms = Vec::new();
+        loop {
+            let mut terms = Vec::new();
+            while !matches!(self.peek(), None | Some(')') | Some('|')) {
+                let atom = self.atom(depth)?;
+                let bounds = match self.peek() {
+                    Some('*') => { self.bump()?; Some((0, None)) }
+                    Some('+') => { self.bump()?; Some((1, None)) }
+                    Some('?') => { self.bump()?; Some((0, Some(1))) }
+                    Some('{') => Some(self.bounds()?),
+                    _ => None,
+                };
+                if let Some((lo, hi)) = bounds {
+                    if matches!(&atom, Expr::Assertion(_)) {
+                        return Err("quantified assertion");
+                    }
+                    self.eat("?");
+                    if self.peek() == Some('+') {
+                        return Err("possessive or stacked repeat");
+                    }
+                    terms.push(Expr::Repeat(Box::new(atom), lo, hi));
+                } else {
+                    terms.push(atom);
+                }
+            }
+            arms.push(Expr::Sequence(terms));
+            if !self.eat("|") {
+                return Ok(Expr::Choice(arms));
+            }
+        }
+    }
+
+    fn bounds(&mut self) -> Read<(usize, Option<usize>)> {
+        self.bump()?;
+        let lo = self.count()?;
+        if self.eat("}") {
+            return Ok((lo, Some(lo)));
+        }
+        if !self.eat(",") {
+            return Err("invalid repeat");
+        }
+        if self.eat("}") {
+            return Ok((lo, None));
+        }
+        let hi = self.count()?;
+        if hi < lo || !self.eat("}") {
+            return Err("invalid repeat range");
+        }
+        Ok((lo, Some(hi)))
+    }
+
+    fn count(&mut self) -> Read<usize> {
+        let mut count = 0;
+        let mut digits = false;
+        while let Some(c) = self.peek() {
+            if !c.is_ascii_digit() {
+                break;
+            }
+            digits = true;
+            count = count * 10 + (self.bump()? as usize - 48);
+            if count > 1000 {
+                return Err("repeat exceeds 1000");
+            }
+        }
+        if !digits {
+            return Err("missing repeat count");
+        }
+        Ok(count)
+    }
+
+    fn atom(&mut self, depth: usize) -> Read<Expr> {
+        match self.bump()? {
+            '(' => {
+                if self.eat("?") && !self.eat(":") {
+                    return Err("unsupported group, lookaround or inline flag");
+                }
+                let body = self.expression(depth + 1)?;
+                if !self.eat(")") {
+                    return Err("missing closing parenthesis");
+                }
+                Ok(body)
+            }
+            '[' => self.brackets(),
+            '^' => Ok(Expr::Assertion(Gate::Start(self.lines))),
+            '$' => Ok(Expr::Assertion(Gate::End(self.lines))),
+            '.' => Ok(Expr::Class(true, if self.dot_all { Vec::new() } else { vec![(10, 10)] })),
+            '*' | '+' | '?' | '{' => Err("repeat without atom or stacked repeat"),
+            '}' => Err("unmatched delimiter"),
+            '\\' if self.eat("b") => Ok(Expr::Assertion(Gate::Border(true))),
+            '\\' if self.eat("B") => Ok(Expr::Assertion(Gate::Border(false))),
+            c => {
+                let mut ranges = Vec::new();
+                if let Some(n) = self.unit(c, &mut ranges)? {
+                    self.range(n, n, &mut ranges)?;
+                }
+                Ok(Expr::Class(false, ranges))
+            }
+        }
+    }
+
+    fn brackets(&mut self) -> Read<Expr> {
+        let negated = self.eat("^");
+        let mut ranges = Vec::new();
+        loop {
+            if self.rest.is_empty() {
+                return Err("unclosed character class");
+            }
+            if self.eat("]") {
+                if ranges.is_empty() {
+                    return Err("empty character class");
+                }
+                return Ok(Expr::Class(negated, ranges));
+            }
+            if self.rest.starts_with("&&") || self.rest.starts_with("--") ||
+                self.rest.starts_with("~~") || self.rest.starts_with("||") {
+                return Err("unsupported class operator");
+            }
+            let c = self.bump()?;
+            let first = self.unit(c, &mut ranges)?;
+            if !self.rest.starts_with("-]") && self.eat("-") {
+                let lo = first.ok_or("shorthand in range")?;
+                let last = self.bump()?;
+                let hi = self.unit(last, &mut ranges)?.ok_or("shorthand in range")?;
+                if lo > hi {
+                    return Err("reversed range");
+                }
+                self.range(lo, hi, &mut ranges)?;
+            } else if let Some(n) = first {
+                self.range(n, n, &mut ranges)?;
+            }
+        }
+    }
+
+    fn unit(&mut self, c: char, ranges: &mut Vec<Range>) -> Read<Option<u32>> {
+        if c == '[' {
+            return Err("nested or POSIX character class");
+        }
+        if c != '\\' {
+            return Ok(Some(c as u32));
+        }
+        match self.bump()? {
+            'd' => ranges.push((48, 57)),
+            'D' => ranges.extend_from_slice(&[(0, 47), (58, 1114111)]),
+            's' => ranges.extend_from_slice(&[(9, 13), (32, 32)]),
+            'S' => ranges.extend_from_slice(&[(0, 8), (14, 31), (33, 1114111)]),
+            'w' => ranges.extend_from_slice(&[(48, 57), (65, 90), (95, 95), (97, 122)]),
+            'W' => ranges.extend_from_slice(&[(0, 47), (58, 64), (91, 94), (96, 96), (123, 1114111)]),
+            'n' => return Ok(Some(10)),
+            'r' => return Ok(Some(13)),
+            't' => return Ok(Some(9)),
+            c if c.is_ascii_punctuation() => return Ok(Some(c as u32)),
+            c if c.is_ascii_digit() => return Err("backreference or octal escape"),
+            _ => return Err("unsupported escape"),
+        }
+        Ok(None)
+    }
+
+    // Close a positive range under the same single-character equivalence
+    // as ordinary field tests. Negation is applied only by the matcher.
+    fn range(&mut self, lo: u32, hi: u32, out: &mut Vec<Range>) -> Read<()> {
+        out.push((lo, hi));
+        self.ranges += 1;
+        if !self.ignore_case {
+            return Ok(());
+        }
+        let mut targets = Vec::new();
+        for pass in 0..2 {
+            for &(start, end, step, target) in FOLDS.iter().chain([(65, 90, 1, 97)].iter()) {
+                let mut n = start;
+                while n <= end {
+                    let folded = target + (n - start);
+                    if pass == 0 {
+                        if lo <= n && n <= hi && !(lo <= folded && folded <= hi) {
+                            targets.push(folded);
+                            out.push((folded, folded));
+                            self.ranges += 1;
+                        }
+                    } else if (n < lo || n > hi) && ((lo <= folded && folded <= hi) || targets.contains(&folded)) {
+                        out.push((n, n));
+                        self.ranges += 1;
+                    }
+                    if self.ranges > LIMIT {
+                        return Err(LARGE);
+                    }
+                    n += step;
+                }
+            }
+        }
+        Ok(())
+    }
+}

@@ -16,7 +16,7 @@ use rules::Log;
 use std::{env, io};
 use text::{quote, shown};
 
-const VERSION: &str = "0.1.0";
+const VERSION: &str = "0.2.0";
 
 /// For one rule file, and for one line of records.
 const LIMIT: usize = 4 * 1024 * 1024;

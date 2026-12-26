@@ -4,10 +4,12 @@
 mod atom;
 mod condition;
 mod fold;
+mod regex;
 mod text;
 mod transform;
 pub use transform::address;
 
+use std::collections::HashMap;
 use document::{At, Entry, Kind, Node, Parsed};
 use sigma::{Plan, Probe, Rule};
 use atom::{Atom, resolve};
@@ -43,6 +45,7 @@ struct Scope<'a> {
     slots: Vec<usize>,
     keywords: bool,
     budget: usize,
+    expressions: HashMap<String, regex::Program>,
 }
 
 impl Level {
@@ -126,6 +129,7 @@ pub fn body(root: &Node, views: &mut Vec<View>) -> Parsed<Body> {
 
     let before = views.len();
     let mut active = scope(views);
+    active.expressions = validate.expressions;
     match condition::parse(conditions, entries, &mut active) {
         Ok(tree) => Ok(Body {
             plan: sigma::compile(tree, false),
@@ -139,7 +143,7 @@ pub fn body(root: &Node, views: &mut Vec<View>) -> Parsed<Body> {
 }
 
 fn scope(views: &mut Vec<View>) -> Scope<'_> {
-    Scope { views, slots: Vec::new(), keywords: false, budget: 4194304 }
+    Scope { views, slots: Vec::new(), keywords: false, budget: 4194304, expressions: HashMap::new() }
 }
 
 fn lookup<'a>(entries: &'a [Entry], key: &str) -> Option<&'a Node> {
@@ -272,6 +276,57 @@ impl<'a> Scope<'a> {
         combine(terms, false, node.at)
     }
 
+    fn regular(&mut self, entry: &Entry, name: &str, mods: &[&str]) -> Parsed<Rule> {
+        let label = if name.is_empty() { "keyword" } else { name };
+        let mut seen = false;
+        for token in mods {
+            match *token {
+                "re" => seen = true,
+                "all" => {}
+                "i" | "m" | "s" if seen => {}
+                _ => return Err(entry.at.error(&format!("unsupported regex modifier {token} on {label}"))),
+            }
+        }
+        let all = mods.contains(&"all");
+        let values = parts(&entry.value);
+        if all && values.len() < 2 {
+            return Err(entry.at.error("all needs two values"));
+        }
+        let slot = if name.is_empty() {
+            self.keywords = true;
+            None
+        } else {
+            Some(self.slot(name, true, false, false))
+        };
+
+        let mut terms = Vec::new();
+        for item in values {
+            self.spend(item)?;
+            let Atom::Text(source) = resolve(item)? else {
+                return Err(item.at.error("regular expression needs text"));
+            };
+            let key = format!("{}:{}:{}:{source}", mods.contains(&"i"), mods.contains(&"m"), mods.contains(&"s"));
+            if !self.expressions.contains_key(&key) {
+                let compiled = regex::compile(source, mods)
+                    .map_err(|why| item.at.error(&format!("{why} on {label}")))?;
+                self.expressions.insert(key.clone(), compiled);
+            }
+            let program = self.expressions.get(&key).ok_or(item.at.error("missing regular expression"))?;
+            let bytes = program.cost * 32;
+            if bytes > self.budget {
+                return Err(item.at.error("expanded rule exceeds budget"));
+            }
+            self.budget -= bytes;
+            let pattern = program.pattern();
+            let test = match slot {
+                Some(k) => Probe::Field(k, pattern),
+                None => Probe::Words(pattern),
+            };
+            terms.push(Rule::Test(test));
+        }
+        combine(terms, all, entry.at)
+    }
+
     fn attribute(&mut self, entry: &Entry) -> Parsed<Rule> {
         let at = entry.at;
         let node = &entry.value;
@@ -288,7 +343,7 @@ impl<'a> Scope<'a> {
         }
         let mut chain = entry.key.split('|');
         let name = chain.next().unwrap_or("");
-        if name.is_empty() {
+        if name.is_empty() && !entry.key.split('|').any(|token| token == "re") {
             return Err(at.error(&format!("unsupported keyword modifier {}", entry.key)));
         }
         if name.trim() != name || name.bytes().any(|b| b < 32) {
@@ -310,12 +365,15 @@ impl<'a> Scope<'a> {
                 "windash" | "cased" | "all" | "exists" => {}
                 "cidr" | "wide" | "utf16le" | "base64" | "base64offset" | "fieldref" => {}
                 "expand" => return Err(at.error(&format!("expand needs placeholder values on {name}"))),
-                "re" | "i" | "m" | "s" => return Err(at.error(&format!("regular expression on {name}"))),
+                "re" | "i" | "m" | "s" => {}
                 _ => return Err(at.error(&format!("unsupported modifier {token} on {name}"))),
             }
             mods.push(token);
         }
 
+        if mods.contains(&"re") || mods.contains(&"i") || mods.contains(&"m") || mods.contains(&"s") {
+            return self.regular(entry, name, &mods);
+        }
         let cased = mods.contains(&"cased");
         let windash = mods.contains(&"windash");
         let network = mods.contains(&"cidr");
