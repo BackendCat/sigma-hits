@@ -564,6 +564,34 @@ def kernel_file():
     equal("mapping on another log", call(["--any-log", *mode[1:], "x"], lines).returncode, 2)
 
 
+def trace_values():
+    """Run the same field tests through each mapped category and its opposite."""
+    mode = ["--windows", "--kernel-file", "20=file_access", "--kernel-file", "21=file_rename"]
+    tests = [
+        ("F: Alpha", [{"F": "aLPHA"}, {"F": "alpha "}, {"f": "Alpha"}], [1]),
+        ("F|cased: Alpha", [{"F": "Alpha"}, {"F": "alpha"}], [1]),
+        (r"F: 'A?*\*'", [{"F": "ab*"}, {"F": "ABC*"}, {"F": "a*"}, {"F": "ab"}], [1, 2]),
+        ("F: null", [{}, {"F": None}, {"F": ""}, {"F": "null"}], [1, 2]),
+        ("F: ''", [{}, {"F": None}, {"F": ""}, {"F": " "}], [3]),
+        ("F|exists: false", [{}, {"F": None}, {"F": ""}], [1]),
+        ("F|contains|all: [left, right]", [{"F": "RIGHTleft"}, {"F": "left"}, {"F": "right"}], [1]),
+        ("F: 42", [{"F": 42}, {"F": "42"}, {"F": "042"}], [1, 2]),
+        ("F: '4?'", [{"F": 42}, {"F": "42"}, {"F": 4}, {"F": None}], [1, 2]),
+        ("F: 'true'", [{"F": True}, {"F": False}, {"F": "TRUE"}], [1, 3]),
+        ("FileSize: 42", [{"File Size": 42}, {"File Size": "42"}, {"File Size": 42, "FileSize": 5}], [1, 2]),
+        ("Flag|exists: true", [{"UserData.Op.Flag": None}, {"UserData.Op.Flag": False}, {}], [1, 2]),
+    ]
+    for op, category in enumerate(("file_access", "file_rename")):
+        log = "{product: windows, category: " + category + "}"
+        for body, values, expected in tests:
+            base = dict(Provider_Name="Microsoft-Windows-Kernel-File", Channel="Lab")
+            events = [dict(base, EventID=i, **v) for i in (20 + op, str(21 - op)) for v in values]
+            data = b"".join(json.dumps(e).encode() + b"\n" for e in events) + end(len(events))
+            status, hits, rows, _ = run(field(body, log=log), data, mode)
+            equal(category + " " + body, (status, rows[0].get("records"), [h["line"] for h in hits]),
+                  (0, len(values), expected))
+
+
 def could():
     """A rule said to be unable to hit must not hit, whatever the fields that were there had held."""
     parts = ["F: x", "F: ''", "F: 1", "F: null", "F|exists: true", "F|contains: x", "F: '*'", "F|fieldref: G", "G: y"]
@@ -700,6 +728,6 @@ def cost():
     equal("many hits of one record in 300 MiB", (hits, child.returncode), (300, 0))
 
 
-for part in (reading, meaning, expressions, random_expressions, refused, seam, widths, windows, kernel_file, authors, could, logs, files, streams, report, cost):
+for part in (reading, meaning, expressions, random_expressions, refused, seam, widths, windows, kernel_file, trace_values, authors, could, logs, files, streams, report, cost):
     part()
 print(checks, "checks of the program")
