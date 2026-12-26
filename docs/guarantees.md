@@ -100,5 +100,6 @@ literal also takes at most linear work in text length times expression size.
 - **That a hit is an attack.** Read the rule: many list what else causes it.
 - **That every rule that can't hit is listed.** The program looks at which fields are there, not at which values are possible.
 - **That a rule means what its author wanted.** A field with a wrong name shows only in the list of missing fields.
-- **A wall clock limit.** Large expressions on long values cost more, and many rules may inspect the same text.
+- **A wall clock limit.** Large expressions on long values cost more. With SigmaHQ's rules for Windows a script block of 4 MB took 4 seconds, and 9 seconds
+  when it held the words that the expressions look for first. Somebody who fills a log with such events makes you wait.
 - **Correct times.** They stand in the report as the record has them.

@@ -128,8 +128,8 @@ Tests cover line recognition, routing, modifiers, files and reporting. All 444 s
 
 - [Regular expressions](docs/meaning.md#regular-expressions) search by character. Word, digit and space tests use ASCII. No backreferences or lookaround. [Size limits](docs/reading.md#rules) apply after expanding counts.
 - No correlations, filters, placeholder expansion or message texts. Of the 18 refusals, 15 need tracing events, two need placeholder values and one needs quotes around a number.
-- On 694,067 healthy Windows Server events (0.8 GB JSON), about 31 seconds on one core and 22 MiB of memory, up from 27 seconds and 17 MiB. We split one large input at a block boundary. The reader flagged the split. Both runs used the same records.
-- Three high rules hit on that healthy server. The new rules added 15 medium hits on the WSMan provider.
+- On 694,067 healthy Windows Server events (0.8 GB JSON), about 31 seconds on one core and 22 MiB of memory. 0.1.0 took 26 seconds and 18 MiB.
+- Three high rules hit on that healthy server. The rules with regular expressions added 15 medium hits on the WSMan provider.
 
 ## Documentation
 
