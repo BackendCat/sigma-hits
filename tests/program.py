@@ -334,7 +334,11 @@ def windows():
     routed("the mark of evtx is no word", "{product: windows, service: security}", [marked], [], "'|all': ['tr', 'ue']")
     done = call(["--windows", folder({"r.yml": field("CommandLine: 'a?b'", log="{product: windows}")})], json.dumps(marked).encode() + b"\n" + end(1))
     equal("an event that is not whole", (done.returncode, b"NOT whole: 1 record, as evtx marked" in done.stdout,
-                                         b"Hits by level: 1 high" in done.stdout), (0, True, True))
+                                         b"NOT whole: 1 of them, see below" in done.stdout,
+                                         b"Hits by level: 1 high" in done.stdout), (0, True, True, True))
+    plain = {key: value for key, value in marked.items() if key != "__partial"}
+    done = call(["--windows", folder({"r.yml": field("CommandLine: 'a?b'", log="{product: windows}")})], json.dumps(plain).encode() + b"\n" + end(1))
+    equal("an event that is whole", b"NOT whole" in done.stdout, False)
     routed("cleared log", "{product: windows, service: system}", [cleared], [1], "Channel: Setup")
 
     process = {"Channel": "Security", "EventID": 4688, "NewProcessName": r"C:\a.exe", "ParentProcessName": r"C:\b.exe",

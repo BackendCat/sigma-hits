@@ -248,6 +248,9 @@ fn process(book: &mut Book, totals: &mut Totals, json: bool, raw: &[u8], oversiz
             rule.hits.last = seen.time.clone();
         }
         rule.hits.count += 1;
+        if seen.partial {
+            rule.hits.partial += 1;
+        }
         if json {
             out.extend_from_slice(format!("{{\"kind\":\"hit\",{},\"line\":{line},\"record\":", rule.json(index + 1)).as_bytes());
             out.extend_from_slice(raw);

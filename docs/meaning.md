@@ -39,7 +39,8 @@ Names are compared exactly, with case. For Windows events, these names are added
 - `Data` for `Data[0]`, `Data[1]` and so on together, one on each line.
 
 If a field stands twice in an event, `evtx` names the second `Name#2`, and a rule for `Name` sees the first. `evtx` marks an event with `__partial` if it
-couldn't give it whole. Rules don't see this mark, and the report counts these events.
+couldn't give it whole, or if it was hidden behind another: somebody removed it, or put it there. Rules run on these events too and don't see the mark.
+The report counts them, and says at each rule how many of its hits have it. With `--json` it stands in `record`.
 
 If a log was cleared (events 104 and 1102), `Channel` in a rule is the log that was cleared.
 

@@ -186,8 +186,9 @@ pub fn text(book: &Book, totals: &Totals) -> String {
     }
     if totals.partial > 0 {
         out.push_str(&format!(
-            "  NOT whole: {}, as evtx marked. A value was changed or lost there, so a rule can miss it\n",
-            counted(totals.partial, "record")
+            "  NOT whole: {}, as evtx marked. A value was changed or lost there, so a rule can miss it,\n{}\n",
+            counted(totals.partial, "record"),
+            "        or the event was hidden in the log: removed, or put there. evtx --account names each one"
         ));
     }
     if !totals.whole {
@@ -233,6 +234,9 @@ fn rule_text(out: &mut String, rule: &Rule) {
         if hits.last != hits.first {
             out.push_str(&format!(" to {}", moment(&hits.last)));
         }
+    }
+    if hits.partial > 0 {
+        out.push_str(&format!("\n          NOT whole: {} of them, see below", hits.partial));
     }
     out.push_str(&format!("\n          first: {}\n          rule: {}\n\n", hits.at, shown(&rule.place, 300)));
 }

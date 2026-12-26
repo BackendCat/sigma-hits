@@ -1,0 +1,11 @@
+--- a/cli/src/report.rt
++++ b/cli/src/report.rt
+@@ -235,7 +235,7 @@
+             out.push_str(&format!(" to {}", moment(&hits.last)));
+         }
+     }
+-    if hits.partial > 0 {
++    if hits.partial > hits.count {
+         out.push_str(&format!("\n          NOT whole: {} of them, see below", hits.partial));
+     }
+     out.push_str(&format!("\n          first: {}\n          rule: {}\n\n", hits.at, shown(&rule.place, 300)));
