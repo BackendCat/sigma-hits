@@ -1,0 +1,26 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use length, ◌+◌, ◌++◌, ◌≡◌, [], false
+from Rattle.sigma.crate.given use row-given, wildcard-given, contains-given
+from Rattle.sigma.specs use across, row as next_row, rows, contains as inside
+
+abbrev pub row {𝓁} : row-given {𝓁, _}
+row = record {
+  loop-token = λ now.
+    (now.i + length now.token-iterator ≡ length now.tokens.now)
+    × (now.cells ++ across now.token-iterator now.old.now now.i now.ch now.consuming now.left
+      ≡ next_row now.tokens.now now.old.now now.ch now.consuming);
+}
+
+abbrev pub wildcard {𝓁} : wildcard-given {𝓁, _}
+wildcard = record {
+  loop-ch = λ now. rows now.tokens.now now.ch-iterator now.previous
+    ≡ rows now.tokens.now now.text.now (next_row now.tokens.now [] 0 false);
+}
+
+abbrev pub contains {𝓁} : contains-given {𝓁, _}
+contains = record {
+  loop-rest = λ now. inside now.needle.now now.rest.now ≡ inside now.needle.now now.text.now;
+  loop-rest-measure = λ now. length now.rest;
+}

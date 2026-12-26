@@ -1,0 +1,36 @@
+pub mod Account
+
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, drop, eqb, false, length, ltb, not, true, ℕ,
+    ◌&&◌, ◌+◌, ◌++◌, ◌∷◌, ◌≡◌, ◌||◌
+from native.List use get_or
+from Rattle.core.specs.Sequences.Search use starts_with, ends_with
+
+-- Tokens above the Unicode range denote one character and any string.
+abbrev pub cell : ℕ → ℕ → Bool → Bool → Bool → Bool → Bool
+cell token ch consuming left above diagonal =
+    cond (eqb token 1114113) (left || above)
+        (consuming && diagonal && (eqb token 1114112 || eqb token ch))
+
+abbrev pub across : List ℕ → List Bool → ℕ → ℕ → Bool → Bool → List Bool
+across [] old i ch consuming left = []
+across (token ∷ rest) old i ch consuming left =
+    let next = cell token ch consuming left (get_or old (i + 1) false) (get_or old i false) in
+    next ∷ across rest old (i + 1) ch consuming next
+
+abbrev pub row : List ℕ → List Bool → ℕ → Bool → List Bool
+row tokens old ch consuming = not consuming ∷ across tokens old 0 ch consuming (not consuming)
+
+abbrev pub rows : List ℕ → List ℕ → List Bool → List Bool
+rows tokens [] previous = previous
+rows tokens (ch ∷ text) previous = rows tokens text (row tokens previous ch true)
+
+abbrev pub wildcard : List ℕ → List ℕ → Bool
+wildcard tokens text = get_or (rows tokens text (row tokens [] 0 false)) (length tokens) false
+
+abbrev pub contains : List ℕ → List ℕ → Bool
+contains needle [] = starts_with eqb [] needle
+contains needle (x ∷ xs) = starts_with eqb (x ∷ xs) needle || contains needle xs
+
+abbrev pub equal : List ℕ → List ℕ → Bool
+equal left right = eqb (length left) (length right) && starts_with eqb left right

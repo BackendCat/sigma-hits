@@ -1,0 +1,36 @@
+from Prim.Native.Nat use suc
+from RattleGenerated.Prelude use List, [], Bool, cond, true, false, length, refl, ℕ, ◌+◌, ◌∷◌, ◌≡◌
+from std.Path use ap
+
+-- The index identifies an occurrence. Equal rule IDs do not collapse it.
+pub data Decision : Type 0 where
+  accepted : ℕ → Decision
+  refused : ℕ → Decision
+
+abbrev pub admit : (ℕ → Bool) → List ℕ → List Decision
+admit choose [] = []
+admit choose (n ∷ ns) = cond (choose n) (accepted n) (refused n) ∷ admit choose ns
+
+abbrev pub origins : List Decision → List ℕ
+origins [] = []
+origins (accepted n ∷ ds) = n ∷ origins ds
+origins (refused n ∷ ds) = n ∷ origins ds
+
+abbrev pub counts : List Decision → ℕ × ℕ
+counts [] = (0, 0)
+counts (accepted _ ∷ ds) = (suc (counts ds).0, (counts ds).1)
+counts (refused _ ∷ ds) = ((counts ds).0, suc (counts ds).1)
+
+pub accounted : (choose : ℕ → Bool) (ns : List ℕ) → origins (admit choose ns) ≡ ns
+accounted choose [] = refl
+accounted choose (n ∷ ns) = step (choose n) (accounted choose ns)
+  where
+    step : (b : Bool) → origins (admit choose ns) ≡ ns
+        → origins (cond b (accepted n) (refused n) ∷ admit choose ns) ≡ n ∷ ns
+    step true h = ap (λ tail. n ∷ tail) h
+    step false h = ap (λ tail. n ∷ tail) h
+
+pub total : (ds : List Decision) → (counts ds).0 + (counts ds).1 ≡ length (origins ds)
+total [] = refl
+total (accepted n ∷ ds) = omega (total ds)
+total (refused n ∷ ds) = omega (total ds)

@@ -1,0 +1,67 @@
+#![targets("x86_64-linux")]
+#![total]
+
+ghost { from native.List use get_or };
+
+fn cell(token: u32, ch: u32, consuming: bool, left: bool, above: bool, diagonal: bool) -> bool
+    ensures { result ≡ specs.cell token ch consuming left above diagonal }
+{
+    if token == 1114113 {
+        return left || above;
+    }
+    consuming && diagonal && (token == 1114112 || token == ch)
+}
+
+fn bit(bits: &[bool], i: usize) -> bool
+    ensures { result ≡ get_or bits.now i false }
+{
+    if i < bits.len() {
+        return bits[i];
+    }
+    false
+}
+
+fn row(tokens: &[u32], old: &[bool], ch: u32, consuming: bool) -> Vec<bool>
+    ensures { result ≡ specs.row tokens.now old.now ch consuming }
+{
+    let mut left = !consuming;
+    let mut cells = Vec::new();
+    cells.push(left);
+
+    let mut i = 0;
+    for &token in tokens {
+        left = cell(token, ch, consuming, left, bit(old, i + 1), bit(old, i));
+        cells.push(left);
+        i += 1;
+    }
+    cells
+}
+
+pub fn wildcard(tokens: &[u32], text: &[u32]) -> bool
+    ensures { result ≡ specs.wildcard tokens.now text.now }
+{
+    let mut previous = row(tokens, &[], 0, false);
+    for &ch in text {
+        previous = row(tokens, &previous, ch, true);
+    }
+    bit(&previous, tokens.len())
+}
+
+pub fn contains(text: &[u32], needle: &[u32]) -> bool
+    ensures { result ≡ specs.contains needle.now text.now }
+{
+    let mut rest = text;
+    while let [_, tail @ ..] = rest {
+        if rest.starts_with(needle) {
+            return true;
+        }
+        rest = tail;
+    }
+    rest.starts_with(needle)
+}
+
+pub fn equal(left: &[u32], right: &[u32]) -> bool
+    ensures { result ≡ specs.equal left.now right.now }
+{
+    left.len() == right.len() && left.starts_with(right)
+}

@@ -1,0 +1,7 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from Rattle.core.specs.Lemmas.Auto use auto, with_elements, with_lists
+from native.List use get_or-eq_default, get_elem?-eq-get_or, lengths
+from std.List use append_assoc, append-nil
+pub ruleset default_tactic = (auto, with_elements, with_lists, lengths, append_assoc, append-nil, get_or-eq_default, get_elem?-eq-get_or)
