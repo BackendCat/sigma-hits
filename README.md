@@ -146,7 +146,7 @@ Tests cover line recognition, routing, modifiers, files and reporting. All 444 s
 
 - [Regular expressions](docs/meaning.md#regular-expressions) search by character. Word, digit and space tests use ASCII. No backreferences or lookaround. [Size limits](docs/reading.md#rules) apply after expanding counts.
 - No correlations, filters, placeholder expansion or message texts. No trace capture or ETL decoding.
-- On 694,067 Windows Server events, 0.3.0 took 44.9 CPU seconds and 0.2.0 took 45.1 (medians of six paired runs on a shared Linux host). The reader reported damage on two parts of a split log. The program kept the warning.
+- On 694,067 Windows Server events, 0.3.0 took 41.4 CPU seconds and 0.2.0 took 41.9 (medians of six paired runs on a shared Linux host). The reader reported damage on two parts of a split log. The program kept the warning.
 - Three high rules hit on the server baseline. The rules with regular expressions added 15 medium hits on the WSMan provider.
 
 ## Documentation
