@@ -11,6 +11,8 @@ Use [evtx](https://github.com/BackendCat/evtx) with [SigmaHQ's rules](https://gi
 
 ## Example
 
+[Setup](#proved-build) comes first.
+
 `Logs` is a copy of `C:\Windows\System32\winevt\Logs`. Here it holds one file, [a Sysmon log from SigmaHQ's tests](https://github.com/SigmaHQ/sigma/tree/7e5653f/regression_data/rules/windows/process_creation/proc_creation_win_certutil_download). evtx writes its own summary to `evtx.txt`.
 
 <!-- output of the next script -->
