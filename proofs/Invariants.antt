@@ -4,10 +4,11 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from RattleGenerated.Prelude use length, ◌+◌, ◌++◌, ◌≡◌, [], false
 from Rattle.sigma.crate.given use row-given, wildcard-given, contains-given
 from Rattle.sigma.specs use across, row as next_row, rows, contains as inside
-from Rattle.sigma.crate.given use judge-given, keyword-given
+from Rattle.sigma.crate.given use judge-given, keyword-given, partition-given
 from Rattle.sigma.specs use answers, ruleSize, planSize, keyword as any_word
 from Rattle.sigma.types use Plan, Rule, Value
-from RattleGenerated.Prelude use List, Bool, ℕ
+from RattleGenerated.Prelude use List, Bool, ℕ, true
+from Rattle.sigma.specs.Account use positions
 from RattleOwnership.References use RefValue
 
 abbrev pub row {𝓁} : row-given {𝓁, _}
@@ -51,4 +52,12 @@ judge = record {
 abbrev pub keyword {𝓁} : keyword-given {𝓁, _}
 keyword = record {
   loop-word = λ now. any_word now.pattern.now now.word-iterator ≡ any_word now.pattern.now now.words.now;
+}
+
+abbrev pub partition {𝓁} : partition-given {𝓁, _}
+partition = record {
+  loop-flag = λ now.
+    (now.index + length now.flag-iterator ≡ length now.flags.now)
+    × (now.accepted ++ positions true now.index now.flag-iterator ≡ positions true 0 now.flags.now)
+    × (now.refused ++ positions false now.index now.flag-iterator ≡ positions false 0 now.flags.now);
 }

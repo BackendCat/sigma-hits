@@ -15,12 +15,14 @@ WORD = struct.Struct("<I")
 
 
 @contextmanager
-def worker(programs):
+def worker(programs, accepted=None, refused=()):
     if sys.byteorder != "little" or array("I").itemsize != 4:
         raise OSError("the worker needs little-endian 32-bit unsigned words")
     with subprocess.Popen([WORKER], stdin=subprocess.PIPE, stdout=subprocess.PIPE) as process:
         try:
-            send(process, array("I", [len(programs)]))
+            if accepted is None:
+                accepted = range(len(programs))
+            verify_positions(process, accepted, refused)
             for program in programs:
                 send(process, program)
             if number(process) != len(programs):
@@ -32,6 +34,23 @@ def worker(programs):
         finally:
             if process.poll() is None:
                 process.terminate()
+
+
+def verify_positions(process, accepted, refused):
+    count = len(accepted) + len(refused)
+    flags = array("I", [0]) * (count + 1)
+    flags[0] = count
+    for index in accepted:
+        if not 0 <= index < count:
+            raise OSError("invalid acceptance position")
+        flags[index + 1] = 1
+    send(process, flags)
+    for expected in (accepted, refused):
+        if number(process) != len(expected):
+            raise OSError("rule partition length differs")
+        raw = process.stdout.read(len(expected) * 4)
+        if raw != array("I", expected).tobytes():
+            raise OSError("rule partition order differs")
 
 
 def send(process, words):

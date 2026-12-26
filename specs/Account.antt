@@ -34,3 +34,17 @@ pub total : (ds : List Decision) → (counts ds).0 + (counts ds).1 ≡ length (o
 total [] = refl
 total (accepted n ∷ ds) = omega (total ds)
 total (refused n ∷ ds) = omega (total ds)
+
+-- Each step contributes the current occurrence to exactly one projection.
+abbrev pub positions : Bool → ℕ → List Bool → List ℕ
+positions side i [] = []
+positions true i (true ∷ rest) = i ∷ positions true (i + 1) rest
+positions true i (false ∷ rest) = positions true (i + 1) rest
+positions false i (true ∷ rest) = positions false (i + 1) rest
+positions false i (false ∷ rest) = i ∷ positions false (i + 1) rest
+
+pub partition_count : (i : ℕ) (flags : List Bool)
+    → length (positions true i flags) + length (positions false i flags) ≡ length flags
+partition_count i [] = refl
+partition_count i (true ∷ rest) = omega (partition_count (i + 1) rest)
+partition_count i (false ∷ rest) = omega (partition_count (i + 1) rest)

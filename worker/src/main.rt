@@ -1,7 +1,7 @@
 #![targets("x86_64-linux")]
 #![dialect(Rust)]
 
-use sigma::{Pattern, Plan, Probe, Rule, Value, compile, judge};
+use sigma::{Pattern, Plan, Probe, Rule, Value, compile, judge, partition};
 use std::io;
 
 const LIMIT: usize = 16 * 1024 * 1024;
@@ -13,10 +13,21 @@ fn main() -> u8 {
 fn serve() -> Option<()> {
     let mut header = frame()?;
     let count = header.number()?;
+    let mut flags = Vec::new();
+    for _ in 0..count {
+        flags.push(match header.number()? {
+            0 => false,
+            1 => true,
+            _ => return None,
+        });
+    }
     header.finish()?;
+    let (accepted, refused) = partition(&flags);
+    write_positions(&accepted)?;
+    write_positions(&refused)?;
 
     let mut plans = Vec::new();
-    for _ in 0..count {
+    for _ in 0..accepted.len() {
         let mut packet = frame()?;
         let tree = packet.rule(0)?;
         packet.finish()?;
@@ -145,6 +156,15 @@ fn read_exact(bytes: &mut [u8]) -> Option<()> {
         at += n;
     }
     Some(())
+}
+
+fn write_positions(indices: &[usize]) -> Option<()> {
+    let mut bytes = Vec::new();
+    for &index in indices {
+        bytes.extend_from_slice(&(index as u32).to_le_bytes());
+    }
+    write_count(indices.len())?;
+    write_all(&bytes)
 }
 
 fn write_count(count: usize) -> Option<()> {

@@ -2,6 +2,7 @@
 #![total]
 
 ghost { from native.List use get_or };
+ghost { from Rattle.sigma.specs.Account use positions };
 
 fn cell(token: u32, ch: u32, consuming: bool, left: bool, above: bool, diagonal: bool) -> bool
     ensures { result ≡ specs.cell token ch consuming left above diagonal }
@@ -228,4 +229,32 @@ fn ordered_negation() {
     assert_eq!(decisions.len(), 2);
     assert!(decisions[0]);
     assert!(!decisions[1]);
+}
+
+pub fn partition(flags: &[bool]) -> (Vec<usize>, Vec<usize>)
+    ensures accepted { result.0 ≡ positions true 0 flags.now }
+    ensures refused { result.1 ≡ positions false 0 flags.now }
+    ensures count { length result.0 + length result.1 ≡ length flags.now }
+{
+    let mut accepted = Vec::new();
+    let mut refused = Vec::new();
+    let mut index = 0;
+    for &flag in flags {
+        if flag {
+            accepted.push(index);
+        } else {
+            refused.push(index);
+        }
+        index += 1;
+    }
+    (accepted, refused)
+}
+
+#[test]
+fn repeated_occurrences() {
+    let (yes, no) = partition(&[true, false, false, true]);
+    assert_eq!(yes[0], 0);
+    assert_eq!(yes[1], 3);
+    assert_eq!(no[0], 1);
+    assert_eq!(no[1], 2);
 }

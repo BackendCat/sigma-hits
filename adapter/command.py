@@ -2,7 +2,6 @@
 
 import argparse
 from array import array
-from contextlib import nullcontext
 from dataclasses import dataclass, field
 import json
 from pathlib import Path
@@ -149,7 +148,7 @@ class Account:
 
     def flush(self, book, process, packet, pending):
         packet[0] = len(pending)
-        rows = judge(process, len(book.names), packet) if process else [[] for _ in pending]
+        rows = judge(process, len(book.names), packet)
         for (line, event), hits in zip(pending, rows, strict=True):
             for index in hits:
                 emit(sys.stdout, kind="hit", **book.names[index], line=line, record=event)
@@ -175,8 +174,9 @@ def main():
     book, account = Book(), Account()
     try:
         book.load(paths)
-        manager = worker(book.programs) if book.programs else nullcontext()
-        with manager as process:
+        accepted = [item["occurrence"] - 1 for item in book.names]
+        refused = [item["occurrence"] - 1 for item in book.refused]
+        with worker(book.programs, accepted, refused) as process:
             account.process(book, process, sys.stdin.buffer)
     except OSError as error:
         account.incomplete = True
