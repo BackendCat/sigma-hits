@@ -14,7 +14,7 @@ function. Names of tests are functions in [tests/program.py](../tests/program.py
 | `contains`, `startswith`, `endswith` and whole texts find what they say. | proof | `contains`, `matches_text` |
 | `*` and `?` match as intended. | Python `re.fullmatch` on patterns of length 1-4 over `ab*?` and texts of length 0-4 over `ab`. Proof covers [table filling](../specs/Lib.antt) | `meaning`; `wildcard` |
 | For every character sequence, the search of a compiled expression terminates and reports a hit exactly when some prefix ends in its goal language. | proof | [find](../src/search.rt), [prefix languages](../specs/Search.antt), [exact](../specs/Ends.antt) |
-| Reading the syntax, expanding repeats and choosing a minimum length and required literal preserve the intended searches. | tests, including both Rust regex and RE2 on 222 corpus values and 300,000 random pairs in the shared subset | `expressions`, `random_expressions`, [compiler](../rules/src/regex/lower.rt) |
+| Parsing, expansion and search shortcuts preserve matches. | tests against Python `re` on 400,000 pairs after translating classes and anchors | `expressions`, `random_expressions`, [compiler](../rules/src/regex/lower.rt) |
 | With many rules at once, each gets its own answer. | proof | `check`: `hits`; `every_hit` |
 | Modifiers, numbers, `null` and words without a field work as [this page](meaning.md) says. | tests | `meaning`, `reading` |
 | With `--windows`, a rule sees the events of its log and no others. | tests | `windows`; [tests/taxonomy.py](../tests/taxonomy.py) |
