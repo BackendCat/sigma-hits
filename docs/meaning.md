@@ -87,7 +87,7 @@ Names are compared exactly, with case. For Windows events, these names are added
 
 - `NewValue` for `New Value`, as Defender's log has it. Removing spaces preserves the value, including a number, boolean or null.
 - `Operation` for `UserData.Operation_ClientFailure.Operation`, and so on;
-- `Data` for `Data[0]`, `Data[1]` and so on together, one on each line.
+- For missing `Data`, text values under keys starting with `Data[` in input order, separated by LF.
 
 If a field stands twice in an event, `evtx` names the second `Name#2`, and a rule for `Name` sees the first. `evtx` marks an event with `__partial` if it
 couldn't give it whole, or if it was hidden behind another: somebody removed it, or put it there. From version 0.2.0 on it marks an
