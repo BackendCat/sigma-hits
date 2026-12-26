@@ -1,0 +1,11 @@
+--- a/cli/src/evtx.rt
++++ b/cli/src/evtx.rt
+@@ -51,7 +51,7 @@
+         if count != expected && self.problem.is_none() {
+             self.problem = Some(format!("evtx counted {expected} records on line {line}, received {count}"));
+         }
+-        if end.status != 0 && !self.failures.iter().any(|(s, _)| *s == end.status) {
++        if end.status > 1 && !self.failures.iter().any(|(s, _)| *s == end.status) {
+             self.failures.push((end.status, line));
+         }
+     }

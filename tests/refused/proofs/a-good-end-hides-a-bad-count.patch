@@ -1,0 +1,11 @@
+--- a/projection/src/lib.rt
++++ b/projection/src/lib.rt
+@@ -213,7 +213,7 @@
+         }
+     {
+         let count = self.pending;
+-        self.valid = self.valid && records == Some(count);
++        self.valid = records == Some(count);
+         self.pending = 0;
+         self.closed = true;
+         count

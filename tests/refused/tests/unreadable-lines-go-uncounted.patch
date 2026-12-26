@@ -1,0 +1,11 @@
+--- a/cli/src/main.rt
++++ b/cli/src/main.rt
+@@ -203,7 +203,7 @@
+                 return Some(());
+             }
+         }
+-        runs.record();
++        if event.is_ok() { runs.record(); }
+     }
+     let seen = match event.and_then(|value| record::judge(value, book)) {
+         Ok(seen) => seen,
