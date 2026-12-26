@@ -67,7 +67,8 @@ Check the build with `gh attestation verify sigma-hits-0.3.0-linux-x86_64.tar.gz
 
 ## What the report tells you
 
-- **NO RECORD of their log** means the log is missing or empty. Many rules need [Sysmon](https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon) or PowerShell's script block log.
+- **Hits by level** counts rules that hit. One rule can hit many records.
+- **NO RECORD of their log** means no event met the rule's log requirements. The log can be present and lack the right event ID or provider. Many rules need [Sysmon](https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon) or PowerShell's script block log.
 - **COULD NOT HIT** means a required field was missing or empty. By default Windows omits `CommandLine` when logging processes.
 - **REFUSED** rules did not run. Find the file, line, column and reason below the counts. In a file with several rules, `#2` means the second one.
 - **NOT read** or **NOT whole** means a broken record or value.
@@ -135,7 +136,7 @@ sigma-hits is written in [Rattle](https://github.com/anthropics/rattle), a langu
 
 - Once rules and records are read, the matcher combines conditions as written, including `not` and missing fields.
 - The search of a compiled regular expression says yes exactly when some position ends a match. How the text of the expression becomes that form is tested, and so are the two shortcuts before the search.
-- A COULD NOT HIT rule cannot match a record with the same fields missing.
+- A COULD NOT HIT rule cannot match while the same fields stay absent or, where they were always absent or empty, stay absent or empty.
 - Duplicate names in records and rule files cause refusal.
 - The counter checks each run separately and remembers earlier count errors.
 

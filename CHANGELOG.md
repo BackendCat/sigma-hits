@@ -8,8 +8,8 @@
 - Match quoted `true` and `false` against JSON booleans just as their upper-case spellings do.
 - Keep numbers, booleans and null when adding Windows field names such as `FileSize` for `File Size`.
 - Avoid copying field names that already have the spelling the rules use.
-- Look up channels without rules in a sorted index. The report keeps
-  the order in which they first appeared.
+- Look up channels without rules in a sorted index. JSON keeps the order
+  of first appearance. The terminal lists the most frequent first.
 - Write complete JSON hits as soon as the pending batch exceeds 1 MiB.
   One record can still produce many hits. See [limits](docs/guarantees.md#resource-limits).
 - Reuse two rows when matching wildcards against long fields.

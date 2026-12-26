@@ -53,7 +53,7 @@ literal also takes at most linear work in text length times expression size.
 | A part of a rule that isn't understood leads to a refusal, never to a guess. | proof for keys that stand twice, else tests | [grammar/src/lib.rt](../grammar/src/lib.rt): `seen`; `refused`; [tests/damage.py](../tests/damage.py) |
 | A YAML file is read as PyYAML reads it, or refused. | tests: 3,807 public files, and 22,842 with damage. A tab behind the indentation is read here and refused there | [tests/trees.py](../tests/trees.py), [tests/damage.py](../tests/damage.py) |
 | The status is 0 only if some rule had a record to look at. | tests | `streams`, `case` |
-| The report names files that were left out, and logs that no rule is for. | tests | `files`, `report` |
+| The report counts skipped files and groups events seen by no log-specific rule by channel. | tests | `files`, `report` |
 | The report says how many events `evtx` marked as broken or hidden, and how many hits of each rule are such events. | tests | `windows` |
 
 ## Records
@@ -61,9 +61,9 @@ literal also takes at most linear work in text length times expression size.
 | Promise | Held by | Where |
 |---|---|---|
 | Given a list of IDs, the Kernel-File test succeeds exactly when `Provider_Name` is the exact provider string and the string or number in `EventID` spells a listed ID. | proof on the given JSON object and list | [projection/src/lib.rt](../projection/src/lib.rt) `kernel_file`, [specification](../projection/specs/Lib.antt) |
-| The CLI uses disjoint access and rename lists, selects on the original fields and keeps any service constraint. | tests | `kernel_file` in [tests/program.py](../tests/program.py) |
+| The CLI uses disjoint access and rename lists, selects on the original fields and keeps any service constraint. | tests | `kernel_file` and `trace_values` in [tests/program.py](../tests/program.py), [15 public rules](../tests/trace.py) on made-up events |
 | A record in which a name stands twice is refused. | proof | [strict/src/lib.rt](../strict/src/lib.rt): `strict` |
-| A record is read exactly if it is one flat object by the rules of JSON, and with the same values as Python reads. | proof that it is what our written-down JSON says, tests against Python with 40,000 damaged lines | `strict`; [tests/damage.py](../tests/damage.py) |
+| The JSON reader returns a value exactly when the specified parser at depth 128 returns that value with UTF-8 strings and unique names. The CLI also checks the [record limits](#resource-limits) and flat shape. | proof for the reader, tests of the CLI against Python with 40,000 damaged lines | [`Strict`](../strict/specs/Lib.antt), `strict`; [tests/damage.py](../tests/damage.py) |
 | Each record increments the current count or marks overflow. Each end checks the count and resets it. A later good count cannot undo a failed check. | proof for the counter, given the calls for records and ends | [projection/src/lib.rt](../projection/src/lib.rt) `Parts` |
 | With `--windows`, a missing end, a count mismatch or an evtx error makes the report incomplete and sets status 2 or 3. No rule sees an end. | tests, including every byte cut of two joined runs | `seam`, [tests/sigmahq.py](../tests/sigmahq.py) |
 | The field limit is 1024 for Windows and 256 for other modes. | proof of the structural check against the given limit, tests of the limits chosen | [projection/src/lib.rt](../projection/src/lib.rt) `flat_with_limit`, `widths` |

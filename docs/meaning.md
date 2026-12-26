@@ -64,7 +64,7 @@ sigma-hits --windows --kernel-file 60100=file_access --kernel-file 60101=file_re
 
 Names are compared exactly, with case. For Windows events, these names are added, if the event doesn't have them already:
 
-- `NewValue` for `New Value`, as Defender's log has it;
+- `NewValue` for `New Value`, as Defender's log has it. Removing spaces preserves the value, including a number, boolean or null.
 - `Operation` for `UserData.Operation_ClientFailure.Operation`, and so on;
 - `Data` for `Data[0]`, `Data[1]` and so on together, one on each line.
 
@@ -76,7 +76,7 @@ The report counts both marks, and says at each rule how many of its hits have th
 `evtx --recover` also gives old events from unused space, with `__source` `slack`. They can be copies or come from another log. The report doesn't
 count them apart, so look at `__source` in `--json` before you rely on such a hit. Rules don't see `__source`.
 
-If a log was cleared (events 104 and 1102), `Channel` in a rule is the log that was cleared.
+When `UserData.LogFileCleared.Channel` is present, rules see its value as `Channel`. Routing still uses the original `Channel`.
 
 ## Values
 
@@ -84,10 +84,14 @@ If a log was cleared (events 104 and 1102), `Channel` in a rule is the log that 
 - `*` is any text, also none, and `?` is one character. `\*`, `\?` and `\\` are these characters themselves. Any other `\` is just that.
 - A number, `true` or `false` in a rule matches the same in the record, and also text that is spelled so. `7` doesn't match `07`.
 - Wildcards, modifiers for text and regular expressions see a number, `true` or `false` in the record as it is spelled in JSON. `EventID: '46*'` and
-  `EventID|re: '^46'` match 4624. Words without a field name look at texts only.
+  `EventID|re: '^46'` match 4624. The number `-0` is normalized to `0`. Words without a field name look at texts only.
 - `null` matches a field that is missing or null. `''` matches a field that is there and empty.
-- A missing field fails every test, so `not` of that test is true.
-- `exists: true` is true for a field that is empty or null.
+- `F|exists: false` matches only a missing field. `F|exists: true` includes empty text and JSON null.
+- Other field tests fail on a missing field. Their negation succeeds.
+  For example, `not` of a test for `Image` ending in `.exe` succeeds if `Image` is absent.
+
+The choice to match a missing field with `null` is specific to this backend.
+To match only an explicit JSON null, put `F: null` and `F|exists: true` in the same selection.
 
 A list of values means any of them, or all with `|all`. A map means all of its lines. A list of maps means any. Words without a field name are
 looked for inside each text of the record, but not in names of fields, nor in `__file`, `__offset`, `__id` and `__written`, which `evtx` adds.

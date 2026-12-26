@@ -15,7 +15,7 @@ Each invocation ends with one line like this, including the final newline (LF).
 The three fields are required. `records` and `status` are unsigned JSON integers.
 The count includes every event line, even one that sigma-hits could not read.
 The end line never goes to a rule. The name `__end` is reserved by evtx.
-Windows events may have up to 1024 fields. The 4 MiB line limit still applies.
+Windows events may have up to 1024 fields. The 4 MiB line limit includes the final LF. Integers allow up to 128 characters including a minus sign.
 A larger event counts toward the end check and is reported as unreadable.
 The Windows report omits "No rule hit" if the stream was incomplete or any event was unreadable.
 
@@ -65,10 +65,10 @@ A field in `missing` with fate `ran` can mean that a filter of the rule does not
 ## Everything else
 
 - `{"kind":"record_error","line":9,"reason":"..."}`: a record that couldn't be read. No rule saw it.
-- `{"kind":"no_rule","channel":"Setup","records":3}`: events of a log that no rule is for.
+- `{"kind":"no_rule","channel":"Setup","records":3}`: three events on Setup met no channel, category or trace restriction of a loaded rule. Rules for all Windows events can still see them.
 - `{"kind":"evtx_error","reason":"..."}` reports an incomplete Windows stream. For each distinct nonzero evtx `status`, a separate entry includes that code and the first `line` that reported it.
 - `{"kind":"summary", ...}` is the last line. A missing summary or `complete: false` means the run was incomplete. It has the sum of each fate, `lines`, `record_errors`,
-  `partial` (events that `evtx` marked, since it couldn't give them whole or they were hidden in the log), `hidden` (events that evtx 0.2.0 found inside another event, with `__hidden` in `record`), `hits`, `left_out_files` (files in the folders that are hidden or not named `.yml` or `.yaml`) and `status`.
+  `partial` (events marked incomplete, also hidden events with evtx 0.1.0), `hidden` (events that evtx 0.2.0 found inside another event, with `__hidden` in `record`), `hits`, `left_out_files` (files in the folders that are hidden or not named `.yml` or `.yaml`) and `status`.
 
 `lines` and hit locations count physical lines. With `--windows`, `end_lines` counts lines recognized by the reserved name, including invalid ends.
 Subtract `end_lines` and `record_errors` from `lines` for the number of events read.
@@ -76,7 +76,7 @@ Check `status` too. A complete stream can still contain records that sigma-hits 
 
 ## Records from elsewhere
 
-A record is one line with one JSON object: at most 256 fields and 4 MiB, no field twice, no objects, arrays or numbers with a fraction or exponent. This turns
+A record is one line with one JSON object. Allow at most 256 fields and 4 MiB including LF if present. Each name must be unique. Values are text, booleans, null or integers of at most 128 characters including a minus sign. This turns
 objects within objects into fields such as `userIdentity.type`, as rules for cloud logs name them, and fractions into text:
 
 <!-- flatten -->
