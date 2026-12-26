@@ -209,7 +209,9 @@ pub fn text(book: &Book, totals: &Totals) -> String {
     } else if idle(book) {
         out.push_str("No rule here could run on these records, so nothing was checked.\n");
     } else {
-        if hit.is_empty() && (totals.runs.is_none() || totals.complete()) {
+        // A correct end count can include events that we could not read.
+        let incomplete = totals.runs.is_some() && (!totals.complete() || totals.bad_count > 0);
+        if hit.is_empty() && !incomplete {
             out.push_str("No rule hit. ");
         }
         out.push_str("That a rule didn't hit doesn't mean that nothing happened: only the rules that ran were looked for,\n");

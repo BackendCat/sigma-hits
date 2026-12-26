@@ -17,6 +17,7 @@ The count includes every event line, even one that sigma-hits could not read.
 The end line never goes to a rule. The name `__end` is reserved by evtx.
 Windows events may have up to 1024 fields. The 4 MiB line limit still applies.
 A larger event counts toward the end check and is reported as unreadable.
+The Windows report omits "No rule hit" if the stream was incomplete or any event was unreadable.
 
 You can join runs with `cat` or a loop. Each count starts at zero after the previous end.
 An event after an end starts another run and needs its own end. A missing or invalid end,

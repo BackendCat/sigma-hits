@@ -271,6 +271,9 @@ def seam():
     for bad in (b"junk\n", b"x" * (4 * 1024 * 1024) + b"\n"):
         status, hits, _, rows = run(source, bad + hit + end(2), ["--windows"])
         equal("unreadable line", (status, hits[0]["line"], rows[-1]["complete"], rows[-1]["record_errors"]), (2, 2, True, 1))
+    done = call(["--windows", path], miss + b"junk\n" + end(2))
+    equal("right count but unreadable event", (done.returncode, b"No rule hit." in done.stdout,
+          b"NOT read: line 2" in done.stdout, warning in done.stdout), (2, False, True, False))
     data = miss.rstrip() + b" " * (65536 - len(miss) - 3) + b"\n" + end(1)
     equal("end across reads", call(["--windows", path], data).returncode, 0)
 
