@@ -68,7 +68,7 @@ A field in `missing` with fate `ran` can mean that a filter of the rule does not
 - `{"kind":"no_rule","channel":"Setup","records":3}`: three events on Setup met no channel, category or trace restriction of a loaded rule. Rules for all Windows events can still see them.
 - `{"kind":"evtx_error","reason":"..."}` reports an incomplete Windows stream. For each distinct nonzero evtx `status`, a separate entry includes that code and the first `line` that reported it.
 - `{"kind":"summary", ...}` is the last line. A missing summary or `complete: false` means the run was incomplete. It has the sum of each fate, `lines`, `record_errors`,
-  `partial` (events marked incomplete, also hidden events with evtx 0.1.0), `hidden` (events that evtx 0.2.0 found inside another event, with `__hidden` in `record`), `hits`, `left_out_files` (files in the folders that are hidden or not named `.yml` or `.yaml`) and `status`.
+  `partial` (events marked incomplete, also hidden events with evtx 0.1.0), `hidden` (events that evtx 0.2.0 found inside another event, with `__hidden` in `record`), `hits`, `left_out_files` (skipped entries, each hidden folder counts once) and `status`.
 
 `lines` and hit locations count physical lines. With `--windows`, `end_lines` counts lines recognized by the reserved name, including invalid ends.
 Subtract `end_lines` and `record_errors` from `lines` for the number of events read.

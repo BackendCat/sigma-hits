@@ -53,7 +53,7 @@ literal also takes at most linear work in text length times expression size.
 | Unsupported detections are refused when checked. Unknown levels become `no level`. | proof for keys that stand twice, else tests | [grammar/src/lib.rt](../grammar/src/lib.rt): `seen`; `refused`; [tests/damage.py](../tests/damage.py) |
 | A YAML file is read as PyYAML reads it, or refused. | tests: 3,807 public files, and 22,842 with damage. A tab behind the indentation is read here and refused there | [tests/trees.py](../tests/trees.py), [tests/damage.py](../tests/damage.py) |
 | The status is 0 only if some rule had a record to look at. | tests | `streams`, `case` |
-| The report counts skipped files and groups events seen by no log-specific rule by channel. | tests | `files`, `report` |
+| The report counts skipped entries (each hidden folder once) and groups events outside log-specific rules by channel. | tests | `files`, `report` |
 | The report says how many events `evtx` marked as broken or hidden, and how many hits of each rule are such events. | tests | `windows` |
 
 ## Records
