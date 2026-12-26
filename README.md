@@ -124,7 +124,7 @@ In the comparison below, the rules added in 0.2.0 gave 3,690 new hits over 0.1.0
 counting each rule, record number and second once.
 One rule, Metasploit SMB Authentication, accounts for 3,562.
 
-- **[Hayabusa](https://github.com/Yamato-Security/hayabusa)** adds correlations, event descriptions and a timeline. With the converted rules that it ships, it found all but one of the 3,690.
+- **[Hayabusa](https://github.com/Yamato-Security/hayabusa)** adds correlations, event descriptions and a timeline. With the converted rules that it ships, it found all 3,690.
 - **[Chainsaw](https://github.com/WithSecureOpenSource/chainsaw)** also searches MFT and registry hives. With the mapping that it ships, it missed 64 of the 3,690, all on Security event 4688, which has other field names.
 - **[Zircolite](https://github.com/wagga40/Zircolite)** found all 3,690. It includes converted rules and reads auditd and Sysmon for Linux.
 
@@ -136,7 +136,7 @@ sigma-hits is written in [Rattle](https://github.com/anthropics/rattle), a langu
 
 - Once rules and records are read, the matcher combines conditions as written, including `not` and missing fields.
 - The search of a compiled regular expression says yes exactly when some position ends a match. How the text of the expression becomes that form is tested, and so are the two shortcuts before the search.
-- A COULD NOT HIT rule cannot match while the same fields stay absent or, where they were always absent or empty, stay absent or empty.
+- A [COULD NOT HIT](docs/meaning.md#could-not-hit) rule cannot match within the observed limits on absent and empty fields.
 - Duplicate names in records and rule files cause refusal.
 - The counter checks each run separately and remembers earlier count errors.
 

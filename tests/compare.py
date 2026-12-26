@@ -2,6 +2,10 @@
 
     evtx --flat LOGS... | sigma-hits --windows --json RULES... > hits.jsonl 2> account.jsonl
     compare.py hits.jsonl account.jsonl FILE...
+    compare.py --hayabusa hits.jsonl verbose.jsonl.gz
+
+The second form compares raw Sigma rules against Hayabusa using the file path as well as the number and UTC second.
+Use the same relative paths and Hayabusa's verbose JSON lines with ISO timestamps. Both inputs may be gzipped.
 
 A FILE is what one of these wrote: `chainsaw hunt --jsonl`, `zircolite --evtx` or `evtx-sigma-checker`. The unit is a rule on a
 record, known by its number and second. For each FILE it prints the rules that hit in only one of the two, with what became of them here.
@@ -9,12 +13,14 @@ record, known by its number and second. For each FILE it prints the rules that h
 
 from collections import Counter, defaultdict
 import json
+import gzip
 import re
 import sys
 
 
 def lines(path):
-    with open(path, encoding="utf8") as file:
+    opener = gzip.open if path.endswith(".gz") else open
+    with opener(path, "rt", encoding="utf8") as file:
         yield from map(json.loads, file)
 
 
@@ -36,6 +42,24 @@ def hits(path):
             for document in hit.get("documents") or [hit["document"]]:
                 system = document["data"]["Event"]["System"]
                 yield hit["id"], *record(system["EventRecordID"], system["TimeCreated_attributes"]["SystemTime"])
+
+
+def hayabusa(path):
+    # Use Hayabusa 4.6.0 with raw Sigma files, -t jsonl -p verbose -O.
+    # Match relative log paths across both tools. Converted rules use other IDs.
+    for hit in lines(path):
+        yield hit["RuleID"], hit["EvtxFile"], *record(hit["RecordID"], hit["Timestamp"])
+
+
+if sys.argv[1:2] == ["--hayabusa"]:
+    ours = {(h["id"], h["record"]["__file"], *record(h["record"]["EventRecordID"], h["record"]["TimeCreated_SystemTime"]))
+            for h in lines(sys.argv[2])}
+    theirs = set(hayabusa(sys.argv[3]))
+    print(f"Both {len(ours & theirs)}, only here {len(ours - theirs)}, only Hayabusa {len(theirs - ours)}")
+    for label, pairs in (("here", ours - theirs), ("Hayabusa", theirs - ours)):
+        for rule, count in sorted(Counter(k[0] for k in pairs).items()):
+            print(label, rule, count)
+    sys.exit()
 
 
 ours = {(hit["id"], *record(hit["record"]["EventRecordID"], hit["record"]["TimeCreated_SystemTime"])) for hit in lines(sys.argv[1])}

@@ -201,20 +201,36 @@ may still be unable to hit, for example since a program version has other values
 
 ### Raw Windows rules
 
-We ran Hayabusa 4.6.0 on the original `rules/windows` files at `7e5653f`
-with all channels and IDs enabled. A pair here uses the file, record
-number, UTC second and rule ID. The two attack collections below gave
-7,491 pairs in common, 884 only here and 2,085 only in Hayabusa.
-This comparison uses different settings from Hayabusa's shipped rules.
+We ran Hayabusa 4.6.0 on SigmaHQ's original `rules/windows` at `7e5653f`
+with channel filters off and all event IDs enabled. This uses different
+rules and settings from the converted comparison below. A pair is one
+rule ID on one file, record number and UTC second. See
+[`compare.py --hayabusa`](../tests/compare.py).
 
-- 1,951 pairs in Hayabusa were outside the rule's channel, event ID or
-  registry operation. Here a category or service limits which events a rule sees.
-- Adding the process names and other aliases above in JSON replay restored
-  792 Security 4688 pairs in Hayabusa. Adding `NewValue` restored three more.
-- In 89 cases the rule for the cleared log changed. We route on System
-  and match the rule's `Channel` against the name of the log that was cleared.
-- The remaining 45 hits in Hayabusa had a space after `NtLmSsp`.
-  We keep trailing spaces. List both spellings to match both.
+| Input | Both | Only here | Only Hayabusa |
+|---|---:|---:|---:|
+| Two attack collections below | 7,491 | 884 | 2,085 |
+| [Server 2022](https://github.com/NextronSystems/evtx-baseline/releases/tag/v0.8.5) | 75 | 0 | 71,334 |
+| Server 2022 with Active Directory | 783 | 15 | 186,918 |
+
+The last run used two parts of a large Sysmon file. The reader reported
+damage. The comparison covers the events received.
+
+- Outside our channel, event ID or registry operation were 1,951 attack,
+  71,334 server and 186,918 Active Directory pairs in Hayabusa.
+  These counts measure differences in routing. They do not tell whether
+  anything harmful happened.
+- Adding the 4688 aliases above in JSON replay recovered 792 attack pairs
+  and 15 Active Directory pairs in Hayabusa. Adding `NewValue` recovered
+  three Defender pairs on attack logs.
+- On 89 System 104 events the rule changed. A test rule on the original
+  EVTX matched `Channel: System` in Hayabusa on all 89. Here we route on
+  System but match `Channel` against the cleared log. Removing the cleared
+  name switched all 89 to the other rule. Neither rule hit in Hayabusa's
+  JSON replay of those events.
+- The other 45 pairs in Hayabusa had a space after `NtLmSsp`. Its JSON
+  replay matched with or without that space. Here only the spelling
+  without the space matched. List both spellings to accept either.
 
 ### Rules added in 0.2.0
 
@@ -233,13 +249,17 @@ other branch is read as `null`.
 | Zircolite 4.12.0 | 3,690 | 0 | 0 |
 | Chainsaw 2.18.3 | 3,626 | 64 | 0 |
 | Hayabusa 4.6.0, SigmaHQ's own files | 3,626 | 64 | 85 |
-| Hayabusa 4.6.0, the converted rules that it ships | 3,689 | 1 | 30 |
+| Hayabusa 4.6.0, the converted rules that it ships | 3,690 | 0 | 30 |
 
 - We gave Chainsaw its `sigma-event-logs-all.yml` mapping and Hayabusa
   the raw Sigma files with all channels and event IDs enabled. Zircolite
   had 100 of the 101 rule IDs in its Windows conversions.
-- Hayabusa is meant to run with its converted rules, which know the names in event 4688. The 30 are hits of two rules with other titles
-  that it derives from the same files, and the one is a copy command that it reports under such a title.
+- For the 101 source rules we found 164 shipped conversions with a
+  `derived` link. Matching file name and title recovered all 3,690 pairs,
+  including the copy command. The 30 extra pairs belong to two other
+  rules with a link to these sources. The full sigma-hits scan found
+  all 30 under their own titles, 27 for the Csc.EXE hunting rule and
+  three for LOL-Binary Copied From System Directory.
 - With SigmaHQ's own files all 64 were Security 4688. The counts were 27 for dynamic compilation,
   20 for long PowerShell commands, 16 for special characters in PowerShell
   and one for a registry import. We replayed the records as JSON.
