@@ -23,7 +23,7 @@ const LIMIT: usize = 4 * 1024 * 1024;
 const HELP: &str = "\
 Runs Sigma rules over log records, and says of each rule whether it could run at all.
 
-usage: evtx --sigma FILE.evtx... | sigma-hits --windows [--json] RULES...
+usage: evtx --sigma LOGS... | sigma-hits --windows [--json] RULES...
        sigma-hits --log PART=NAME[,PART=NAME...] [--json] RULES... < records.jsonl
        sigma-hits --any-log [--json] RULES... < records.jsonl
 

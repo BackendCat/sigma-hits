@@ -1,4 +1,4 @@
-"""Generate non-ASCII scalar equivalence classes for the oracle's Unicode version."""
+"""Makes rules/src/fold.rt: which characters are the same without case. ASCII is done in the code. Needs a Python with Unicode 16, such as 3.14."""
 
 from itertools import groupby
 import unicodedata

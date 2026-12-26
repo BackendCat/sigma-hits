@@ -1,0 +1,72 @@
+# What sigma-hits promises
+
+A proof shows that the code does what is written down. This page is what we wrote down, so that you can see what is missing. Most promises say
+what can't happen, and a program that refuses every rule would keep them. So look also at the rows that say what is taken.
+
+"Proof" means that a build with proofs checks this very sentence for the code in the program. The clauses stand in the file that is named, above the
+function. Names of tests are functions in [tests/program.py](../tests/program.py), if no file is named.
+
+## Finding hits
+
+| Promise | Held by | Where |
+|---|---|---|
+| For the tests of single fields in a rule, and any record: the rule hits exactly if `and`, `or` and `not` over the answers of these tests say so. Missing fields and `not` around brackets are included. | proof, and tests for how the file becomes this form | [src/lib.rt](../src/lib.rt): `compile`, `run`; [specs/Lib.antt](../specs/Lib.antt): `correct`; `meaning` |
+| `contains`, `startswith`, `endswith` and whole texts find what they say. | proof | `contains`, `matches_text` |
+| `*` and `?` match as they should. | tests: each pattern of up to 4 characters on each text of up to 4, against Python. The proof says only that the code fills [the table](../specs/Lib.antt) that we wrote down | `meaning`; `wildcard` |
+| With many rules at once, each gets its own answer. | proof | `check`: `hits`; `every_hit` |
+| Modifiers, numbers, `null` and words without a field work as [this page](meaning.md) says. | tests | `meaning`, `reading` |
+| With `--windows`, a rule sees the events of its log and no others. | tests | `windows`; [tests/taxonomy.py](../tests/taxonomy.py) |
+| SigmaHQ's rules hit their own test logs as often as SigmaHQ says, or are refused by name. | tests: 426 of 444, and 18 refused, on 2026-12-26 | [tests/sigmahq.py](../tests/sigmahq.py) |
+
+## Knowing what was not looked for
+
+| Promise | Held by | Where |
+|---|---|---|
+| A rule that is listed as COULD NOT HIT can't hit any record whose fields are missing or empty where they were so in all records of its log. | proof, and tests that the program notes these fields rightly | `could`: `sound`; `could_is_sound`; `could` |
+| Each rule of each file that was named gets exactly one fate, and one that is refused has its file, line and reason. | tests | `files`, `refused`, `reading` |
+| A part of a rule that isn't understood leads to a refusal, never to a guess. | proof for keys that stand twice, else tests | [grammar/src/lib.rt](../grammar/src/lib.rt): `seen`; `refused`; [tests/damage.py](../tests/damage.py) |
+| A YAML file is read as PyYAML reads it, or refused. | tests: 3,778 public files, and 21,828 with damage. A tab behind the indentation is read here and refused there | [tests/trees.py](../tests/trees.py), [tests/damage.py](../tests/damage.py) |
+| The status is 0 only if some rule had a record to look at. | tests | `streams`, `case` |
+| The report names files that were left out, and logs that no rule is for. | tests | `files`, `report` |
+
+## Records
+
+| Promise | Held by | Where |
+|---|---|---|
+| A record in which a name stands twice is refused. | proof | [strict/src/lib.rt](../strict/src/lib.rt): `strict` |
+| A record is read exactly if it is one flat object by the rules of JSON, and with the same values as Python reads. | proof that it is what our written-down JSON says, tests against Python with 40,000 damaged lines | `strict`; [tests/damage.py](../tests/damage.py) |
+| A broken or very long line costs only itself. It is named, and the status is 2 or 3. | tests | `streams` |
+| `--json` gives the record byte for byte. | tests | `streams` |
+
+## Hostile files
+
+| Promise | Held by | Where |
+|---|---|---|
+| Nothing in a record, a rule or the name of a file can control the terminal through the report. | tests. **Not for `--json`**, which gives the record as it is; JSON has control characters only as escapes, apart from C1 | `report` |
+| No link in a folder of rules is followed. | tests | `files` |
+| Nothing is written, changed or sent, apart from standard output and standard error. | nothing: read in the code | |
+
+## Together
+
+| Promise | Held by | Where |
+|---|---|---|
+| A broken rule doesn't keep others from running, also in the same file. | tests | `files` |
+| The hits are the same whether a rule runs alone or with all others. | proof for the matching, tests for the program | `every_hit`; [tests/sigmahq.py](../tests/sigmahq.py) |
+| If the output is closed or its disk is full, the status isn't 0. | tests | `streams` |
+
+## What we rely on
+
+- **Rattle's compiler and AnTT.** An error there could make a proof worth nothing. The tests don't use them for their expectations.
+- **The program in front.** Events that `evtx` leaves out are never seen here. It names them, and its status is lost in a pipe unless you ask for it.
+- **The table of logs**, which is Sigma's own. If a new version of Windows or Sysmon changes a number, rules go to the wrong events.
+- **coilson**, the reader of JSON, whose copy is in [third_party/coilson](../third_party/coilson) with its proofs.
+
+## What we do not promise
+
+- **That no hits means no attack.** Rules look for what somebody has seen before, and who has the machine can clear its logs. Look at which rules ran, and use a
+  second program.
+- **That a hit is an attack.** Read the rule: many list what else causes it.
+- **That every rule that can't hit is listed.** The program looks at which fields are there, not at which values are possible.
+- **That a rule means what its author wanted.** A field with a wrong name shows only in the list of missing fields.
+- **A bound on time.** Wildcards take the length of the pattern times the length of the text. A rule or a record made for it can be slow.
+- **Correct times.** They stand in the report as the record has them.

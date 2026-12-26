@@ -1,4 +1,4 @@
-//! From attested/statement. Reject repeated decoded names before lookup.
+//! JSON in which no name stands twice in an object, at any depth.
 
 #![targets("x86_64-linux")]
 #![total]

@@ -1,74 +1,90 @@
 # What a hit means
 
-Give the checker a stream already selected for the rules' logsource.
-Each JSON line is one flat event. Use the same spelling and scalar type
-as the source field. Dots are literal parts of names. No alias lookup,
-channel filtering or type conversion happens during matching.
+A rule is read by [version 2.1.0 of the Sigma specification](https://github.com/SigmaHQ/sigma-specification/tree/v2.1.0/specification).
+Where that leaves something open, this page says what sigma-hits does.
 
-1. A field exists exactly when the object has that key. A missing key fails
-   every positive value test. Null matches JSON null. An empty string matches
-   an empty string. Booleans and integers match their own type and value.
-2. Text matches the entire pattern. Read backslashes from left to right.
-   Before star, question mark or backslash consume the pair as one literal.
-   Keep other backslashes. A question mark takes one Unicode scalar. A star
-   takes any number, including zero. Include newlines. Fold case per scalar
-   unless cased. With windash treat hyphen, slash and U+2013 to U+2015 alike.
-3. Contains adds a star at each end. Startswith adds one at the end.
-   Endswith adds one at the start. Add them after reading escapes.
-4. A field list needs any item. With all, require every item on the same
-   field. A map needs every entry. A list of maps needs any map. A keyword
-   list needs any pattern anywhere in any single text value. In a keyword
-   map with the key '|all', each keyword must occur in some text value.
-   Different keywords can match different values. Never join
-   values or search field names. Exclude the EVTX provenance fields
-   __file, __offset, __id and __written from keyword search.
-5. Evaluate the named selections. In a condition, parentheses group,
-   1 of takes any matching name, all of takes every matching name. Match
-   the full identifier with case preserved and star as the wildcard.
-   Both them and wildcard expansions skip names beginning with an
-   underscore. An explicit name can still refer to one. Empty expansion
-   is an error. Then apply not, and, or, in that order. A list of conditions
-   requires any condition. A true result is one hit, even with several
-   matching branches. Negating a failed value test on a missing key is true.
-6. Keep one decision for each occurrence, including repeated IDs and paths.
-   Check each accepted rule on every valid line. Count malformed input and
-   never give a clean status for an incomplete run.
+## Which records a rule sees
 
-## Reading the formal definition
+With `--windows`, the `logsource` of a rule decides. The tables of the
+[Sigma taxonomy](https://github.com/SigmaHQ/sigma-specification/blob/v2.1.0/specification/sigma-appendix-taxonomy.md) say which channel a
+`service` means, and which event numbers of which channel a `category`. They are in [cli/src/windows.rt](../cli/src/windows.rt).
 
-The reader resolves names to field slots and expands lists into Both
-and Either. Absence is an empty slot. Present values carry a tag followed
-by their content. The tags distinguish null, integer, text and boolean.
-A view of a field can fold case or dash forms. Keyword search uses the
-list of folded text contents. A text pattern cannot consume a type tag.
+- Channels are compared without regard to case and spaces. Seven have a second name there, since real logs call them otherwise.
+- `registry_add` and `registry_delete` share event 12 of Sysmon. `EventType` tells them apart.
+- `process_creation` also means event 4688 of the Security log, with these names:
 
-In the wildcard table the left edge of the empty input row is true.
-On a fresh character the left edge is false. Read across the pattern.
-A star can use the cell to the left (zero characters) or above (one
-more). A literal or question mark needs the diagonal cell and a matching
-character. The last cell after the last character answers the test.
+  | In 4688 | In the rule |
+  |---|---|
+  | `NewProcessName` | `Image` |
+  | `ParentProcessName` | `ParentImage` |
+  | `MandatoryLabel` | `IntegrityLevel` |
+  | `SubjectLogonId` | `LogonId` |
 
-The compiler pushes negation down the tree by exchanging Both and Either.
-Its correctness law holds for every record, including absent fields.
-The input adapter, projection and output formatting sit outside this law.
+  4688 has no `OriginalFileName`, `Hashes`, `ParentCommandLine` or `CurrentDirectory`. It has `CommandLine` only if a policy turned that on.
+- Other events of the Security log that Sysmon also has, such as 4657 for the registry and 5156 for connections, aren't used for categories.
+- A rule for Windows without `service` and `category` sees all events. A rule without `product` runs if its `service` or `category` is one of Windows.
+- `file_access` and `file_rename` come from tracing, and no event log has them. Such rules are refused.
 
-## Additional modifiers
+With `--log`, a rule runs if everything in its `logsource` is so in what you gave. With `--any-log`, all run on everything.
 
-The [Sigma modifier definitions](https://sigmahq.io/sigma-specification/specification/sigma-appendix-modifiers.html)
-give the operations. This profile accepts these exact chains.
+## Names of fields
 
-* cidr takes an IPv4 or IPv6 address, slash and decimal prefix length.
-  Require a string address of the same family. Ignore host bits in
-  the operand. An invalid record address fails the predicate.
-* fieldref compares two present values of the same type. Compare text
-  with the default scalar case fold. With fieldref|contains require
-  two strings and search for the other field as literal text.
-* base64|contains looks for the padded RFC 4648 encoding of UTF-8.
-  base64offset|contains searches the complete six-bit groups inside
-  the operand at any of the three possible alignments. Prefix the
-  latter chain with wide or utf16le for UTF-16LE without a BOM.
-  Use nonempty literal text up to 65536 UTF-8 bytes without star or
-  question mark. Each offset must supply a complete group. The
-  resulting text comparison uses the default case fold.
-* A list in these forms means any operand. Refuse other combinations
-  with these modifiers. Refuse re even with i, m or s flags.
+Names are compared exactly, with case. For Windows events, these names are added, if the event doesn't have them already:
+
+- `NewValue` for `New Value`, as Defender's log has it;
+- `Operation` for `UserData.Operation_ClientFailure.Operation`, and so on;
+- `Data` for `Data[0]`, `Data[1]` and so on together, one on each line.
+
+If a log was cleared (events 104 and 1102), `Channel` in a rule is the log that was cleared.
+
+## Values
+
+- Text is compared whole, and capital and small letters are the same unless the rule says `cased`.
+- `*` is any text, also none, and `?` is one character. `\*`, `\?` and `\\` are these characters themselves. Any other `\` is just that.
+- A number, `true` or `false` in a rule matches the same in the record, and also text that is spelled so. `7` doesn't match `07`.
+- `null` matches a field that is missing or null. `''` matches a field that is there and empty.
+- A missing field fails every test, so `not` of that test is true.
+- `exists: true` is true for a field that is empty or null.
+
+A list of values means any of them, or all with `|all`. A map means all of its lines. A list of maps means any. Words without a field name are
+looked for inside each text of the record, but not in names of fields, nor in `__file`, `__offset`, `__id` and `__written`, which `evtx` adds.
+
+| Modifier | |
+|---|---|
+| `contains`, `startswith`, `endswith`, `all`, `cased`, `exists` | As in the specification |
+| `windash` | `-`, `/` and three longer dashes are the same everywhere in the text |
+| `cidr` | An address in this block, IPv4 or IPv6. A field that is no address fails |
+| `fieldref`, `fieldref\|contains` | Compares two fields of the record |
+| `base64\|contains`, `base64offset\|contains`, with `wide` or `utf16le` before them | Looks for the encoded text |
+
+All others are refused, as are these in other combinations.
+
+In a condition, `not` binds before `and`, and `and` before `or`. `1 of them` and patterns such as `all of filter_*` leave out selections that begin with `_`.
+A pattern without any selection is an error. A list of conditions means any of them.
+
+One rule gives at most one hit on one record.
+
+## COULD NOT HIT
+
+For each field of a rule, the program notes whether any record of the log had it, and whether it was ever more than an empty text. A rule is listed if it can't be
+true on any such record, whatever stands in the other fields. That is [proved](guarantees.md). The other way round it is no promise: a rule that isn't listed
+may still be unable to hit, for example since a program version has other values.
+
+## Where other programs answer otherwise
+
+Compared on 84,963 events of [EVTX-ATTACK-SAMPLES](https://github.com/sbousseaden/EVTX-ATTACK-SAMPLES) and
+[hayabusa-sample-evtx](https://github.com/Yamato-Security/hayabusa-sample-evtx), with SigmaHQ's rules at `7e5653f`, by
+[tests/compare.py](../tests/compare.py). For Zircolite 4.12.0, whose rules are converted beforehand, only rules that both have count.
+
+| Difference | Hits | Cause |
+|---|---|---|
+| Only in Zircolite and evtx-sigma-checker 0.8.5 | 3,689 | Regular expressions. Chainsaw 2.18.3 has 3,625 of them |
+| Only in all three | 25 | `evtx --sigma` left out events with a character that XML doesn't allow |
+| Not in Chainsaw | 914 | Event 4688, for which its mapping has fewer names |
+| Not in Zircolite, nor Chainsaw | 89 | A cleared log. They take `Channel` for the log that says so, and give the rule for important logs instead |
+| Not in Zircolite, nor in the checker | 78 | `IntegrityLevel`, which 4688 has under another name |
+| Not in the checker | 22 | An identifier in small letters, which the rule has in capitals. There the opposite rule hits |
+| Only in Chainsaw | 46 | A rule for Linux on Windows events, and one for deleted keys on a key that was made |
+| Only in the checker | 16 | A filter on `Data`, which the checker doesn't see |
+
+The rest are single hits.

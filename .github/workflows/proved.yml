@@ -1,0 +1,91 @@
+name: proved build
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  proved:
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: A tag names the version of MODULE.bazel, and the program and the README have it too
+        run: |
+          version=$(sed -n 's/^    version = "\(.*\)",$/\1/p' MODULE.bazel)
+          [ "$GITHUB_REF_TYPE" != tag ] || [ "$GITHUB_REF_NAME" = "v$version" ]
+          grep -qF "const VERSION: &str = \"$version\";" cli/src/main.rt
+          grep -qF "/download/v$version/sigma-hits-$version-linux-x86_64.tar.gz" README.md
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+
+      - uses: BackendCat/rattle-prebuilt@9bde8fad45121c3e5e35e1cc96818e9d8195668a # v1
+        with:
+          url: https://github.com/BackendCat/rattle-prebuilt/releases/download/rattle-3237c1496/rattle-3237c1496-linux-x86_64.tar.zst
+          sha256: b731d6d0c3fdf9127c165cf757b36b632e22212b0be28afb4628922cb0bb698f
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.14"
+
+      - name: Free disk
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android
+
+      - name: Proved build of all packages
+        run: bazel build --jobs=4 --local_resources=memory=12288 //...
+
+      - name: Archive of the program from the proved build
+        run: tools/release.sh "$VERSION" bazel-bin/cli/sigma_hits
+
+      # Before the tests run, since they could change the archive. A test that fails later still ends this job, and then nothing
+      # is signed.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: .scratch/release/
+          if-no-files-found: error
+          include-hidden-files: true
+
+      # The program is taken out of the archive again, so that what is tested is what people download.
+      - name: Tests of the program in the archive
+        run: |
+          (cd .scratch/release && sha256sum -c ./*.sha256)
+          tar -xf .scratch/release/*.tar.gz -C "$RUNNER_TEMP"
+          export SIGMA_HITS="$RUNNER_TEMP/sigma-hits-$VERSION-linux-x86_64/sigma-hits"
+          python -B tests/program.py
+          pip install --quiet pyyaml==6.0.3
+          python -B tests/scalars.py "$RUNNER_TEMP" bazel-bin/tests/tree/tree
+
+      - name: Tests of the proved packages
+        run: bazel test --jobs=4 --local_resources=memory=12288 //...
+
+      # Nothing of it is kept: the taxonomy is in the public domain, and the rules are under the Detection Rule License.
+      - name: The table of logs is Sigma's, and SigmaHQ's rules are read as PyYAML reads them, also when damaged
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/taxonomy.md" https://raw.githubusercontent.com/SigmaHQ/sigma-specification/v2.1.0/specification/sigma-appendix-taxonomy.md
+          python -B tests/taxonomy.py "$RUNNER_TEMP/taxonomy.md"
+          mkdir "$RUNNER_TEMP/sigma"
+          curl -fsSL https://github.com/SigmaHQ/sigma/archive/7e5653f.tar.gz | tar -xz --strip-components=1 -C "$RUNNER_TEMP/sigma"
+          python -B tests/trees.py bazel-bin/tests/tree/tree "$RUNNER_TEMP"/sigma/rules*
+          python -B tests/damage.py bazel-bin/tests/tree/tree bazel-bin/cli/sigma_hits "$RUNNER_TEMP"/sigma/rules*
+
+      - name: Planted bugs are found by the proofs or the tests
+        env:
+          RATTLE_BUILD: bazel build --noshow_progress --jobs=4 --local_resources=memory=12288
+        run: tests/refused/run.sh
+
+      - name: Disk and memory
+        if: always()
+        run: df -h / && free -h

@@ -1,0 +1,28 @@
+# Which rule files are read
+
+In a folder, every file that ends in `.yml` or `.yaml` is read, also in folders below. Hidden files and others are counted and left out. A symbolic link is refused by
+name and not followed, so that a folder of rules can't lead anywhere else. A file named in the call is read whatever its name is.
+
+A file may hold several rules, with `---` between them. If one is broken, the others still run.
+
+## YAML
+
+Rules are read as a part of [YAML 1.2](https://yaml.org/spec/1.2.2/), and what isn't in it is refused with its line. Of SigmaHQ's 3,779 rules, one is refused for its YAML, and one
+for a number that has to be in quotes.
+
+- Maps, lists, quoted and plain texts, and blocks with `|` and `>`. Lists and maps in brackets stay on one line.
+- No anchors, aliases, tags, merge keys (`<<`), explicit keys (`?`), directives, or numbers for the indentation of a block.
+- No key twice in a map.
+- No empty value: write `null` or `''`.
+- Quoted texts stay on one line.
+- At most 4 MiB for a file, 4,096 keys in a map, and 32 levels.
+
+**Ambiguous values are refused.** Readers of YAML don't agree on what `no`, `012`, `1e3`, `1.0` or `2026-12-26` is. Write it in quotes.
+
+## Rules
+
+- A rule needs `title`, `logsource`, and `detection` with a `condition`.
+- Correlations, filters (`filter:` at the top) and unknown keys at the top are refused, and so are unknown modifiers.
+- Names of selections have letters, digits and `_`.
+- A selection that the condition doesn't use has to be right too.
+- At most 64 brackets inside each other in a condition.
