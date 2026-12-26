@@ -26,7 +26,7 @@ Rules are read as a part of [YAML 1.2](https://yaml.org/spec/1.2.2/), and what i
 - Correlations, filters, unknown top-level keys and unknown modifiers are refused.
 - Selection names match `[A-Za-z_][A-Za-z_0-9]*`. Reserve and, or, not, of, all, them, condition and timeframe.
 - A selection that the condition doesn't use has to be right too.
-- At most 64 brackets inside each other in a condition.
+- At most 64 nested parentheses and `not` operators combined.
 - A [regular expression](meaning.md#regular-expressions) can have 4,096 UTF-8 bytes,
   64 levels of groups and repeat counts up to 1,000. The expanded form may
   use 8,192 cells. Count the two constants, one cell per gate, per class
