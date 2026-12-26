@@ -590,6 +590,14 @@ def cost():
     # It takes 0.1 s. A search from the first channel each time took 2.
     equal("many channels in a second", took < 1, True)
 
+    # A flush in the middle of one record must leave its final hits
+    # in order and must not leak them into the next record.
+    raw = b'{"F":"x","G":"' + b"y" * 400000 + b'"}'
+    source = "---\n".join(field("F: x") for _ in range(4))
+    status, hits, _, _ = run(source, raw + b'\n{"F":"x"}\n')
+    equal("across flush", (status, [(h["line"], h["rule"]) for h in hits]),
+          (0, list(itertools.product((1, 2), range(1, 5)))))
+
     # All hits together are 900 MB.
     path = folder({"r.yml": "---\n".join(field("F: x") for _ in range(300))})
     raw = b'{"F":"x","G":"' + b"y" * 3000000 + b'"}'

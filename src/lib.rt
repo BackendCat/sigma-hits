@@ -23,11 +23,11 @@ fn bit(bits: &[bool], i: usize) -> bool
     false
 }
 
-fn row(tokens: &[u32], old: &[bool], ch: u32, consuming: bool) -> Vec<bool>
+fn row(tokens: &[u32], old: &[bool], ch: u32, consuming: bool, mut cells: Vec<bool>) -> Vec<bool>
     ensures { result ≡ specs.row tokens.now old.now ch consuming }
 {
     let mut left = !consuming;
-    let mut cells = Vec::new();
+    cells.truncate(0);
     cells.push(left);
 
     let mut i = 0;
@@ -42,9 +42,14 @@ fn row(tokens: &[u32], old: &[bool], ch: u32, consuming: bool) -> Vec<bool>
 pub fn wildcard(tokens: &[u32], text: &[u32]) -> bool
     ensures { result ≡ specs.wildcard tokens.now text.now }
 {
-    let mut previous = row(tokens, &[], 0, false);
+    // Reuse the two rows, as in search::find. Only the previous row
+    // contributes to the next one, even on empty text.
+    let mut previous = row(tokens, &[], 0, false, Vec::new());
+    let mut scratch = Vec::new();
     for &ch in text {
-        previous = row(tokens, &previous, ch, true);
+        let current = row(tokens, &previous, ch, true, scratch);
+        scratch = previous;
+        previous = current;
     }
     bit(&previous, tokens.len())
 }
