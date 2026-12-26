@@ -22,8 +22,8 @@ Rules are read as a part of [YAML 1.2](https://yaml.org/spec/1.2.2/), and what i
 
 ## Rules
 
-- A rule needs `title`, `logsource`, and `detection` with a `condition`.
-- Correlations, filters (`filter:` at the top) and unknown keys at the top are refused, and so are unknown modifiers.
+- Supply `title`, `logsource` and `detection` with `condition`. For `other_log`, check detections separately with `--any-log` and a sample record.
+- Correlations, filters, unknown top-level keys and unknown modifiers are refused.
 - Names of selections have letters, digits and `_`.
 - A selection that the condition doesn't use has to be right too.
 - At most 64 brackets inside each other in a condition.
