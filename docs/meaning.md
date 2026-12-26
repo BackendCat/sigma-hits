@@ -83,7 +83,7 @@ EVENTS
 
 ## Names of fields
 
-Names are compared exactly, with case. For Windows events, these names are added, if the event doesn't have them already:
+Names match exactly. After routing, `UserData.LogFileCleared.Channel` replaces `Channel` for any Windows event ID. Other aliases fill missing names.
 
 - `NewValue` for `New Value`, as Defender's log has it. Removing spaces preserves the value, including a number, boolean or null.
 - `Operation` for `UserData.Operation_ClientFailure.Operation`, and so on;
