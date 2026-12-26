@@ -43,7 +43,7 @@ That a rule didn't hit doesn't mean that nothing happened: only the rules that r
 and only in these records. --json gives every hit with its record, and what became of each rule.
 ```
 
-Half of the rules had nothing to look at, since their logs aren't there. What `evtx` couldn't read stands above this in the terminal.
+Half of the rules had nothing to look at, since their logs aren't there. `evtx` writes above this what it couldn't read. If nothing of `evtx` stands there, it broke off.
 
 ## Install
 
