@@ -8,6 +8,7 @@ import itertools
 import json
 import os
 import pathlib
+import random
 import re
 import subprocess
 import tempfile
@@ -215,6 +216,13 @@ def expressions():
         check("number as text: " + name, body, numbers, wanted)
     check("number as text: not", "F|re: '^46'", numbers, [3, 4, 5, 6], condition="not s")
 
+    matches("no literal across an optional part", "^ab?c(de)*f$", ["abcf", "acf", "acdedef", "abf"], [1, 2, 3])
+    matches("folds to one letter", "^KS$", ["ks", "\u212a\u017f", "k\u00df"], [1, 2], "|i")
+    for flag, pattern, text in (("i", "^a$", "A"), ("m", "^a$", "a\n"), ("s", "a.", "a\n")):
+        source = "---\n".join(field(f"F|re{mods}: '{pattern}'", title=title) for mods, title in ((f"|{flag}", "with"), ("", "without")))
+        _, hits, _, _ = run(source, json.dumps({"F": text}).encode() + b"\n")
+        equal("one file, with and without " + flag, [h["title"] for h in hits], ["with"])
+
     matches("search", "ab", ["xaby", "AB", "a"], [1])
     matches("scalar", "^.$", ["", "xy", "\U0001f63a", "e\u0301", "\n", "\r"], [3, 6])
     matches("end", "x$", ["x", "x\n", "x\r\n"], [1])
@@ -250,6 +258,44 @@ def expressions():
         case("bad flags " + mod, field("F|" + mod + ": 'a'"), xs, [], reason="modifier")
     case("bad arm", field("F|re: ['x', '(']"), xs, [], reason="parenthesis")
     case("unused", rule("{F: x}\n  unused: {F|re: '('}"), xs, [], reason="parenthesis")
+
+
+def random_expressions():
+    """Whether anything matches, for expressions and texts drawn at random, against Python. Python gets our classes written out."""
+    draw = random.Random(2612)
+    word = "(?-i:[0-9A-Za-z_])"
+    ours = {r"\w": word, r"\W": word.replace("[", "[^"), r"\d": "[0-9]", r"\s": "[\t-\r ]", r"\S": "[^\t-\r ]", "$": r"\Z",
+            r"\b": f"(?:(?<!{word})(?={word})|(?<={word})(?!{word}))"}
+
+    def part(depth):
+        """The same expression for us and for Python."""
+        if draw.random() < 0.1:
+            same = draw.choice(["^", "$", r"\b"])
+            return same, "$" if same == "$" and "m" in flags else ours.get(same, same)
+        if depth and draw.random() < 0.3:
+            mine, theirs = arms(depth - 1)
+            mine, theirs = f"({mine})", f"({theirs})"
+        else:
+            mine = draw.choice([*"aaaaaabbbbbbckS", "[ab]", "[^a]", ".", r"\w", r"\W", r"\d", r"\s", r"\S", r"\."])
+            theirs = ours.get(mine, mine)
+        count = draw.choice(["", "", "", "", "", "?", "?", "*", "+", "{2}", "{0,2}", "{1,2}", "{2,}", "{0}", "*?"])
+        return mine + count, theirs + count
+
+    def arms(depth):
+        pairs = [[part(depth) for _ in range(draw.randint(0, 5))] for _ in range(draw.choice([1, 1, 2]))]
+        return tuple("|".join("".join(p[side] for p in arm) for arm in pairs) for side in (0, 1))
+
+    texts = ["".join(draw.choices("aaaaabbbbbccAkKsS.0 \n\u212a\u017f\u00e9", k=draw.randint(0, 9))) for _ in range(100)]
+    rules, wanted = [], set()
+    for number in range(4000):
+        flags = draw.choice(["", "", "i", "m", "s", "ims"])
+        mine, theirs = arms(1)
+        rules.append(field("|".join(["F", "re", *flags]) + f": '{mine}'", title=f"t{number}"))
+        search = re.compile(theirs, sum(getattr(re, flag.upper()) for flag in flags)).search
+        wanted |= {(number, line) for line, text in enumerate(texts, 1) if search(text)}
+    status, hits, _, _ = run("---\n".join(rules), b"".join(json.dumps({"F": t}).encode() + b"\n" for t in texts))
+    got = {(int(h["title"][1:]), h["line"]) for h in hits}
+    equal("random expressions", (status, sorted(got ^ wanted)[:3] and [(rules[n], texts[line - 1]) for n, line in sorted(got ^ wanted)[:3]]), (0, []))
 
 
 def refused():
@@ -516,6 +562,6 @@ def report():
     equal("report: no hit", (quiet.returncode, b"No rule hit. That a rule didn't hit doesn't mean" in quiet.stdout), (0, True))
 
 
-for part in (reading, meaning, expressions, refused, seam, widths, windows, could, logs, files, streams, report):
+for part in (reading, meaning, expressions, random_expressions, refused, seam, widths, windows, could, logs, files, streams, report):
     part()
 print(checks, "checks of the program")

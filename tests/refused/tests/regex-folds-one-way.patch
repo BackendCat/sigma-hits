@@ -1,0 +1,11 @@
+--- a/rules/src/regex.rt
++++ b/rules/src/regex.rt
+@@ -276,7 +276,7 @@ impl<'a> Reader<'a> {
+                             out.push((folded, folded));
+                             self.ranges += 1;
+                         }
+-                    } else if (n < lo || n > hi) && ((lo <= folded && folded <= hi) || targets.contains(&folded)) {
++                    } else if (n < lo || n > hi) && ((lo <= folded && folded <= hi) ) {
+                         out.push((n, n));
+                         self.ranges += 1;
+                     }

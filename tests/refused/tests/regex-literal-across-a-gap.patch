@@ -1,0 +1,13 @@
+--- a/rules/src/regex/lower.rt
++++ b/rules/src/regex/lower.rt
+@@ -196,7 +196,9 @@ fn necessary(node: &Expr, best: &mut Vec<u32>) {
+                     *best = run;
+                 }
+                 run = Vec::new();
+-                necessary(item, best);
++                if !matches!(item, Expr::Repeat(_, 0, _)) { necessary(item, best); continue; }
++                run = best.clone();
++                best.clear();
+             }
+             if run.len() > best.len() {
+                 *best = run;

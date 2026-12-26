@@ -1,0 +1,11 @@
+--- a/rules/src/lib.rt
++++ b/rules/src/lib.rt
+@@ -317,7 +317,7 @@ impl<'a> Scope<'a> {
+             let Atom::Text(source) = resolve(item)? else {
+                 return Err(item.at.error("regular expression needs text"));
+             };
+-            let key = format!("{}:{}:{}:{source}", mods.contains(&"i"), mods.contains(&"m"), mods.contains(&"s"));
++            let key = format!("{}:{}:{}:{source}", mods.contains(&"i"), mods.contains(&"m"), false);
+             if !self.expressions.contains_key(&key) {
+                 let compiled = regex::compile(source, mods)
+                     .map_err(|why| item.at.error(&format!("{why} on {label}")))?;
