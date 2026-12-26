@@ -1,7 +1,7 @@
 # The JSON output, and records from elsewhere
 
-With `--json`, each line on standard output is a hit, and each line on standard error says what became of a rule or a record. Until version 1.0 a new version
-may add fields, and the changelog says so if one goes.
+`--json` writes hits to stdout and diagnostics to stderr. Argument errors may give plain text without a summary.
+Before 1.0 fields may change. See the changelog.
 
 ## Windows input
 
@@ -39,7 +39,7 @@ Use `set -o pipefail` in Bash to catch errors in other stages of a pipeline.
 |---|---|
 | `rule` | The number of the rule, from 1, in the order in which rules were read |
 | `source` | Its file, with `#2` and so on if the file holds several |
-| `id`, `title`, `author`, `level`, `logsource` | From the rule. `id` is `source` if it has none. Use `critical`, `high`, `medium`, `low` or `info`. Anything else gives `no level`. `logsource` is as in `windows/process_creation` |
+| `id`, `title`, `author`, `level`, `logsource` | From the rule. Missing IDs default to `source`. Parse errors may leave them empty. Use `critical`, `high`, `medium`, `low` or `info`. Anything else gives `no level`. `logsource` is as in `windows/process_creation` |
 | `line` | The line of the record in the input |
 | `record` | The record, byte for byte as it came |
 
@@ -53,7 +53,7 @@ Use `set -o pipefail` in Bash to catch errors in other stages of a pipeline.
 | `could_not_hit` | No record had the fields that it needs | The same |
 | `no_record` | There was no record of its log | The same |
 | `other_log` | It isn't for this kind of log | |
-| `refused` | It has something that this program doesn't do, or it is broken | `line`, `column`, `reason` |
+| `refused` | Find the failure by source and position | `line`, `column`, `reason` |
 
 For a refused rule, `line` counts from the beginning of the file, even
 in the second document. Use `source`, `line`, `column` and `reason` together.
