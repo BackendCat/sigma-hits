@@ -112,9 +112,9 @@ pub fn json(book: &Book, totals: &Totals, status: u8) -> String {
         out.push_str(&format!("{{\"kind\":\"no_rule\",\"channel\":{},\"records\":{count}}}\n", quote(channel)));
     }
     out.push_str(&format!(
-        "{{\"kind\":\"summary\",\"rules\":{},\"ran\":{},\"could_not_hit\":{},\"no_record\":{},\"other_log\":{},\"refused\":{},\"left_out_files\":{},\"lines\":{},\"record_errors\":{},\"hits\":{hits},\"complete\":{},\"status\":{status}}}\n",
+        "{{\"kind\":\"summary\",\"rules\":{},\"ran\":{},\"could_not_hit\":{},\"no_record\":{},\"other_log\":{},\"refused\":{},\"left_out_files\":{},\"lines\":{},\"record_errors\":{},\"partial\":{},\"hits\":{hits},\"complete\":{},\"status\":{status}}}\n",
         book.rules.len(), count(&fates, Fate::Ran), count(&fates, Fate::CouldNotHit), count(&fates, Fate::NoRecord),
-        count(&fates, Fate::Other), count(&fates, Fate::Refused), book.left_out, totals.lines, totals.bad_count,
+        count(&fates, Fate::Other), count(&fates, Fate::Refused), book.left_out, totals.lines, totals.bad_count, totals.partial,
         totals.whole
     ));
     out
@@ -160,6 +160,12 @@ pub fn text(book: &Book, totals: &Totals) -> String {
     }
     if totals.bad_count > totals.bad.len() {
         out.push_str(&format!("  NOT read: {} more\n", counted(totals.bad_count - totals.bad.len(), "line")));
+    }
+    if totals.partial > 0 {
+        out.push_str(&format!(
+            "  NOT whole: {}, as evtx marked. A value was changed or lost there, so a rule can miss it\n",
+            counted(totals.partial, "record")
+        ));
     }
     if !totals.whole {
         out.push_str("  STOPPED before the end: reading or writing failed\n");

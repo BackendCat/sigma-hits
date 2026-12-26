@@ -1,6 +1,6 @@
 """Compares the hits of this program with those of others, for the same rules and the same .evtx files.
 
-    evtx --sigma LOGS... | sigma-hits --windows --json RULES... > hits.jsonl 2> account.jsonl
+    evtx --flat LOGS... | sigma-hits --windows --json RULES... > hits.jsonl 2> account.jsonl
     compare.py hits.jsonl account.jsonl FILE...
 
 A FILE is what one of these wrote: `chainsaw hunt --jsonl`, `zircolite --evtx` or `evtx-sigma-checker`. The unit is a rule on a

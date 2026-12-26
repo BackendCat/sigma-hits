@@ -15,7 +15,7 @@ It takes the events from [evtx](https://github.com/BackendCat/evtx), and the rul
 
 <!-- script -->
 ```bash
-evtx --sigma Logs | sigma-hits --windows sigma/rules/windows
+evtx --flat Logs | sigma-hits --windows sigma/rules/windows
 ```
 
 <!-- output -->
@@ -82,7 +82,7 @@ A rule for `process_creation` runs on event 1 of Sysmon and on event 4688 of the
 
 <!-- timeline -->
 ```bash
-evtx --sigma Logs | sigma-hits --windows --json sigma/rules/windows 2> rules.jsonl |
+evtx --flat Logs | sigma-hits --windows --json sigma/rules/windows 2> rules.jsonl |
   jq -r 'select(.level == "critical" or .level == "high") | [.record.TimeCreated_SystemTime, .title, .record.CommandLine] | @tsv' | sort
 ```
 
@@ -100,10 +100,10 @@ evtx --sigma Logs | sigma-hits --windows --json sigma/rules/windows 2> rules.jso
 
 ## Compared to
 
-Tried on two public collections of attacks, 84,963 events, with SigmaHQ's rules (2026-12-26):
+Tried on two public collections of attacks, 85,063 events, with SigmaHQ's rules (2026-12-26):
 
 - **[Hayabusa](https://github.com/Yamato-Security/hayabusa)** has more rules, regular expressions, correlations, a short description of each event and a timeline of the machine. It doesn't say which rules had nothing to look at.
-- **[Chainsaw](https://github.com/WithSecureOpenSource/chainsaw)** also does regular expressions, searches for words, and reads the MFT and registry hives. It took 7 seconds on many cores, this 14 on one. It gave 914 hits fewer on event 4688.
+- **[Chainsaw](https://github.com/WithSecureOpenSource/chainsaw)** also does regular expressions, searches for words, and reads the MFT and registry hives. It took 7 seconds on many cores, this 16 on one. It gave 914 hits fewer on event 4688.
 - **[Zircolite](https://github.com/wagga40/Zircolite)** brings its rules with it, and also reads auditd and Sysmon for Linux.
 - **[evtx-sigma-checker](https://github.com/NextronSystems/evtx-baseline)** is for authors, who try their rules on clean logs.
 
@@ -123,7 +123,7 @@ The rest is tested, not proved: which rule goes to which log, the modifiers, fil
 
 - No regular expressions, correlations, filters or placeholders (`expand`). Such rules are refused by name.
 - No message texts of events.
-- It uses one processor core: 19 seconds for 693,962 events of a Windows Server (0.8 GB of JSON), and under 20 MB of memory.
+- It uses one processor core: about 20 seconds for 694,067 events of a Windows Server (0.8 GB of JSON), and under 20 MB of memory.
 - Rules hit on healthy machines too. On that server, 3 rules of level high did.
 
 ## Documentation

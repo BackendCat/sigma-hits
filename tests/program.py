@@ -235,6 +235,12 @@ def windows():
     classic = {"Channel": "Windows PowerShell", "EventID": 400, "Data[0]": "Started", "Data[1]": "HostName=x"}
     routed("data", "{product: windows, category: ps_classic_start}", [classic], [1], "Data|contains|all: [started, HostName=]")
     cleared = {"Channel": "System", "EventID": 104, "UserData.LogFileCleared.Channel": "Setup"}
+    marked = {"Channel": "Security", "EventID": 1, "CommandLine": "a_b", "__partial": "true"}
+    routed("the mark of evtx is no field", "{product: windows, service: security}", [marked], [], "__partial|exists: true")
+    routed("the mark of evtx is no word", "{product: windows, service: security}", [marked], [], "'|all': ['tr', 'ue']")
+    done = call(["--windows", folder({"r.yml": field("CommandLine: 'a?b'", log="{product: windows}")})], json.dumps(marked).encode())
+    equal("an event that is not whole", (done.returncode, b"NOT whole: 1 record, as evtx marked" in done.stdout,
+                                         b"Hits by level: 1 high" in done.stdout), (0, True, True))
     routed("cleared log", "{product: windows, service: system}", [cleared], [1], "Channel: Setup")
 
     process = {"Channel": "Security", "EventID": 4688, "NewProcessName": r"C:\a.exe", "ParentProcessName": r"C:\b.exe",

@@ -35,6 +35,9 @@ Names are compared exactly, with case. For Windows events, these names are added
 - `Operation` for `UserData.Operation_ClientFailure.Operation`, and so on;
 - `Data` for `Data[0]`, `Data[1]` and so on together, one on each line.
 
+If a field stands twice in an event, `evtx` names the second `Name#2`, and a rule for `Name` sees the first. `evtx` marks an event with `__partial` if it
+couldn't give it whole. Rules don't see this mark, and the report counts these events.
+
 If a log was cleared (events 104 and 1102), `Channel` in a rule is the log that was cleared.
 
 ## Values
@@ -72,14 +75,13 @@ may still be unable to hit, for example since a program version has other values
 
 ## Where other programs answer otherwise
 
-Compared on 84,963 events of [EVTX-ATTACK-SAMPLES](https://github.com/sbousseaden/EVTX-ATTACK-SAMPLES) and
+Compared on 85,063 events of [EVTX-ATTACK-SAMPLES](https://github.com/sbousseaden/EVTX-ATTACK-SAMPLES) and
 [hayabusa-sample-evtx](https://github.com/Yamato-Security/hayabusa-sample-evtx), with SigmaHQ's rules at `7e5653f`, by
 [tests/compare.py](../tests/compare.py). For Zircolite 4.12.0, whose rules are converted beforehand, only rules that both have count.
 
 | Difference | Hits | Cause |
 |---|---|---|
 | Only in Zircolite and evtx-sigma-checker 0.8.5 | 3,689 | Regular expressions. Chainsaw 2.18.3 has 3,625 of them |
-| Only in all three | 25 | `evtx --sigma` left out events with a character that XML doesn't allow |
 | Not in Chainsaw | 914 | Event 4688, for which its mapping has fewer names |
 | Not in Zircolite, nor Chainsaw | 89 | A cleared log. They take `Channel` for the log that says so, and give the rule for important logs instead |
 | Not in Zircolite, nor in the checker | 78 | `IntegrityLevel`, which 4688 has under another name |

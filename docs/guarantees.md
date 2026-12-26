@@ -57,7 +57,8 @@ function. Names of tests are functions in [tests/program.py](../tests/program.py
 ## What we rely on
 
 - **Rattle's compiler and AnTT.** An error there could make a proof worth nothing. The tests don't use them for their expectations.
-- **The program in front.** Events that `evtx` leaves out are never seen here. It names them, and its status is lost in a pipe unless you ask for it.
+- **The program in front.** Events that `evtx` can't read are never seen here. It names them, and its status is lost in a pipe unless you ask for it.
+  Take `evtx --flat`, and not `--sigma`: that one leaves out events with odd characters, and an attacker can put such a character into a command.
 - **The table of logs**, which is Sigma's own. If a new version of Windows or Sysmon changes a number, rules go to the wrong events.
 - **coilson**, the reader of JSON, whose copy is in [third_party/coilson](../third_party/coilson) with its proofs.
 

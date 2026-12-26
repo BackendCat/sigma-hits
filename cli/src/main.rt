@@ -23,7 +23,7 @@ const LIMIT: usize = 4 * 1024 * 1024;
 const HELP: &str = "\
 Runs Sigma rules over log records, and says of each rule whether it could run at all.
 
-usage: evtx --sigma LOGS... | sigma-hits --windows [--json] RULES...
+usage: evtx --flat LOGS... | sigma-hits --windows [--json] RULES...
        sigma-hits --log PART=NAME[,PART=NAME...] [--json] RULES... < records.jsonl
        sigma-hits --any-log [--json] RULES... < records.jsonl
 
@@ -51,6 +51,8 @@ pub struct Totals {
     pub last: String,
     /// Windows events for which there is no rule, by channel.
     pub unasked: Vec<(String, usize)>,
+    /// Events that the program in front marked, since it could not give them whole.
+    pub partial: usize,
     pub whole: bool,
 }
 
@@ -113,7 +115,7 @@ fn main() -> u8 {
     }
     let mut totals = Totals {
         lines: 0, bad: Vec::new(), bad_count: 0, first: String::new(), last: String::new(),
-        unasked: Vec::new(), whole: false,
+        unasked: Vec::new(), partial: 0, whole: false,
     };
     totals.whole = stream(&mut book, &mut totals, json).is_some();
     let end = report::end(&book, &totals);
@@ -205,6 +207,9 @@ fn process(book: &mut Book, totals: &mut Totals, json: bool, raw: &[u8], oversiz
         if seen.time > totals.last {
             totals.last = seen.time.clone();
         }
+    }
+    if seen.partial {
+        totals.partial += 1;
     }
     if let Some(channel) = &seen.unasked {
         match totals.unasked.iter_mut().find(|(name, _)| name == channel) {

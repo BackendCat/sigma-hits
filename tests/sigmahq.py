@@ -40,7 +40,7 @@ def main(sigma, evtx):
             if kind != "evtx" or rule is None:
                 counts["not for this program"] += 1
                 continue
-            lines = subprocess.run([evtx, "--sigma", sigma / name.strip()], capture_output=True).stdout
+            lines = subprocess.run([evtx, "--flat", sigma / name.strip()], capture_output=True).stdout
             events.append(lines)
             status, hits, account = run([rule], lines)
             fate = account[0]

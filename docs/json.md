@@ -33,8 +33,8 @@ A field in `missing` with fate `ran` can mean that a filter of the rule does not
 
 - `{"kind":"record_error","line":9,"reason":"..."}`: a record that couldn't be read. No rule saw it.
 - `{"kind":"no_rule","channel":"Setup","records":3}`: events of a log that no rule is for.
-- `{"kind":"summary", ...}` is the last line. If it isn't there, or `complete` is false, the run broke off. It has the sum of each fate, `lines`, `record_errors`, `hits`,
-  `left_out_files` (files in the folders that are hidden or not named `.yml` or `.yaml`) and `status`.
+- `{"kind":"summary", ...}` is the last line. If it isn't there, or `complete` is false, the run broke off. It has the sum of each fate, `lines`, `record_errors`,
+  `partial` (events that `evtx` marked, since it couldn't give them whole), `hits`, `left_out_files` (files in the folders that are hidden or not named `.yml` or `.yaml`) and `status`.
 
 A program in front that breaks off looks like the end of the records. In a script, write `set -o pipefail`, or look at `${PIPESTATUS[@]}`.
 
