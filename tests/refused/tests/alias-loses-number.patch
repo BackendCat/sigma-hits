@@ -1,0 +1,23 @@
+diff --git a/cli/src/windows.rt b/cli/src/windows.rt
+index 318cfdb..7eb890c 100644
+--- a/cli/src/windows.rt
++++ b/cli/src/windows.rt
+@@ -368,8 +368,8 @@ pub fn add_names(event: &mut Json) {
+     let mut more: Vec<(String, Json)> = Vec::new();
+     let mut data: Option<String> = None;
+     for (name, value) in fields.iter() {
++        let Json::String(value) = value else { continue; };
+         if name.starts_with("Data[") {
+-            let Json::String(value) = value else { continue; };
+             match &mut data {
+                 None => data = Some(value.clone()),
+                 Some(lines) => {
+@@ -391,7 +391,7 @@ pub fn add_names(event: &mut Json) {
+         }
+         let new = inner.replace(" ", "");
+         if new != *name && !has(fields, &new) && !has(&more, &new) {
+-            more.push((new, value.clone()));
++            more.push((new, Json::String(value.clone())));
+         }
+     }
+     if let Some(lines) = data {
