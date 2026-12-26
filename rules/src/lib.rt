@@ -14,10 +14,25 @@ use atom::{Atom, resolve};
 pub use text::symbols;
 pub use projection::{View, integer};
 
-pub struct Accepted {
+/// What a rule says about itself. A part of `log` that isn't there is empty.
+pub struct Head {
     pub title: String,
     pub id: String,
     pub author: String,
+    pub level: Level,
+    pub log: Log,
+}
+
+pub struct Log {
+    pub product: String,
+    pub category: String,
+    pub service: String,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+pub enum Level { Critical, High, Medium, Low, Informational, Unset }
+
+pub struct Body {
     pub plan: Plan,
     pub slots: Vec<usize>,
     pub keywords: bool,
@@ -30,7 +45,34 @@ struct Scope<'a> {
     budget: usize,
 }
 
-pub fn accept(root: &Node, source: &str, views: &mut Vec<View>) -> Parsed<Accepted> {
+impl Level {
+    fn read(text: &str) -> Level {
+        match text {
+            "critical" => Level::Critical,
+            "high" => Level::High,
+            "medium" => Level::Medium,
+            "low" => Level::Low,
+            "informational" => Level::Informational,
+            _ => Level::Unset,
+        }
+    }
+}
+
+/// The level of a rule that may be refused.
+pub fn level(root: &Node) -> Level {
+    match label(root, "level", Some("")) {
+        Ok(text) => Level::read(&text),
+        Err(_) => Level::Unset,
+    }
+}
+
+/// The title of a rule that may be refused.
+pub fn title(root: &Node) -> String {
+    label(root, "title", Some("")).unwrap_or(String::new())
+}
+
+/// Reads all but the detection. A rule without an id gets `source`.
+pub fn head(root: &Node, source: &str) -> Parsed<Head> {
     let doc = root.map()?;
     for entry in doc {
         match entry.key.as_str() {
@@ -50,20 +92,26 @@ pub fn accept(root: &Node, source: &str, views: &mut Vec<View>) -> Parsed<Accept
     if label(root, "taxonomy", Some("sigma"))? != "sigma" {
         return Err(root.at.error("unsupported taxonomy"));
     }
-    let log = required(root, "logsource")?;
-    let mut routed = false;
-    for entry in log.map()? {
+    let named = required(root, "logsource")?;
+    let mut log = Log { product: String::new(), category: String::new(), service: String::new() };
+    for entry in named.map()? {
+        let text = String::from(nonempty(&entry.value)?);
         match entry.key.as_str() {
-            "category" | "product" | "service" => routed = true,
+            "category" => log.category = text,
+            "product" => log.product = text,
+            "service" => log.service = text,
             "definition" => {}
             _ => return Err(entry.at.error(&format!("unknown logsource key {}", entry.key))),
         }
-        nonempty(&entry.value)?;
     }
-    if !routed {
-        return Err(log.at.error("invalid logsource"));
+    if log.category.is_empty() && log.product.is_empty() && log.service.is_empty() {
+        return Err(named.at.error("invalid logsource"));
     }
+    Ok(Head { title, id, author, level: level(root), log })
+}
 
+/// Compiles the detection. The fields that it looks at are added to `views`, unless it is refused.
+pub fn body(root: &Node, views: &mut Vec<View>) -> Parsed<Body> {
     let detection = required(root, "detection")?;
     let entries = detection.map()?;
     let conditions = required(detection, "condition")?;
@@ -79,8 +127,8 @@ pub fn accept(root: &Node, source: &str, views: &mut Vec<View>) -> Parsed<Accept
     let before = views.len();
     let mut active = scope(views);
     match condition::parse(conditions, entries, &mut active) {
-        Ok(tree) => Ok(Accepted {
-            title, id, author, plan: sigma::compile(tree, false),
+        Ok(tree) => Ok(Body {
+            plan: sigma::compile(tree, false),
             slots: active.slots, keywords: active.keywords,
         }),
         Err(problem) => {
@@ -262,6 +310,7 @@ impl<'a> Scope<'a> {
                 "windash" | "cased" | "all" | "exists" => {}
                 "cidr" | "wide" | "utf16le" | "base64" | "base64offset" | "fieldref" => {}
                 "expand" => return Err(at.error(&format!("expand needs placeholder values on {name}"))),
+                "re" | "i" | "m" | "s" => return Err(at.error(&format!("regular expression on {name}"))),
                 _ => return Err(at.error(&format!("unsupported modifier {token} on {name}"))),
             }
             mods.push(token);
@@ -295,29 +344,46 @@ impl<'a> Scope<'a> {
         for item in values {
             self.spend(item)?;
             let probe = match resolve(item)? {
-                Atom::Text(s) => Probe::Field(slot, text::pattern(s, cased, windash, left, right)),
+                Atom::Text(s) => {
+                    let text = Probe::Field(slot, text::pattern(s, cased, windash, left, right));
+                    if !mods.is_empty() || !atom::integral(s) {
+                        text
+                    } else {
+                        let number = Rule::Test(Probe::Is(slot, integer(s)));
+                        terms.push(Rule::Either(Box::new(Rule::Test(text)), Box::new(number)));
+                        continue;
+                    }
+                }
                 atom => {
                     if cased || windash || left || right {
                         return Err(item.at.error("non-text operand for modifier"));
                     }
-                    let value = match atom {
-                        Atom::Truth(b) => vec![1u32, if b { 1 } else { 0 }],
-                        Atom::Number(s) => integer(s),
+                    // Event logs hold numbers and booleans as text, and have no null: a field is there or not.
+                    let (value, other) = match atom {
+                        Atom::Truth(b) => {
+                            (vec![1u32, if b { 1 } else { 0 }], spelled(slot, if b { "true" } else { "false" }))
+                        }
+                        Atom::Number(s) => (integer(s), spelled(slot, if s == "-0" { "0" } else { s })),
                         Atom::Null => {
                             if matches!(&node.kind, Kind::List(_)) {
                                 return Err(item.at.error("null in field list"));
                             }
-                            vec![0u32]
+                            (vec![0u32], Rule::Negate(Box::new(Rule::Test(Probe::Presence(slot)))))
                         }
                         Atom::Text(_) => return Err(item.at.error("expected non-text operand")),
                     };
-                    Probe::Is(slot, value)
+                    terms.push(Rule::Either(Box::new(Rule::Test(Probe::Is(slot, value))), Box::new(other)));
+                    continue;
                 }
             };
             terms.push(Rule::Test(probe));
         }
         combine(terms, all, at)
     }
+}
+
+fn spelled(slot: usize, text: &str) -> Rule {
+    Rule::Test(Probe::Field(slot, text::pattern(text, false, false, false, false)))
 }
 
 fn combine(mut terms: Vec<Rule>, all: bool, at: At) -> Parsed<Rule> {

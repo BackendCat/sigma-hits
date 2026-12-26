@@ -1,7 +1,8 @@
 load("@rattle//bazel:rules.bzl", "rattle_binary")
 
 rattle_binary(
-    name = "sigma_check",
+    name = "sigma_hits",
+    const_eval = True,  # For the tables in windows.rt.
     o3 = True,
     deps = [
         "//:sigma",

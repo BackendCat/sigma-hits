@@ -1,36 +1,129 @@
-use super::{LIMIT, quote};
-use document::{At, Node, Problem};
-use rules::View;
-use sigma::Plan;
+//! The rules, each with what became of it.
+
+use super::LIMIT;
+use super::text::{lowered, quote};
+use super::windows::{self, Choice, Events};
+use document::{At, Problem};
+use rules::{Level, Log, View};
+use sigma::{Plan, Span};
 use std::fs;
 use std::io::Read;
 
-pub struct Label {
-    pub fields: String,
-    pub slots: Vec<usize>,
+/// Which rules are for the records.
+pub enum Mode {
+    Windows,
+    /// Those for this log.
+    Named(Log),
+    Any,
+}
+
+pub enum State {
+    Refused(Problem),
+    /// For a log that these records are not from.
+    Other,
+    /// The group, and the place in it.
+    Taken(usize, usize),
+}
+
+pub struct Rule {
+    pub place: String,
+    pub id: String,
+    pub title: String,
+    pub author: String,
+    pub level: Level,
+    pub log: String,
+    pub state: State,
+    pub hits: Hits,
+}
+
+/// Times are as in the records, and empty where these have none.
+pub struct Hits {
+    pub count: usize,
+    pub first: String,
+    pub last: String,
+    /// Where the first one is, for a person.
+    pub at: String,
+}
+
+/// The rules for one log.
+pub struct Group {
+    pub log: String,
+    pub events: Option<Events>,
+    pub views: Vec<View>,
+    pub spans: Vec<Span>,
+    pub plans: Vec<Plan>,
+    /// For each plan, its rule and the views that it looks at.
+    pub rules: Vec<usize>,
+    pub slots: Vec<Vec<usize>>,
     pub keywords: bool,
+    pub records: usize,
 }
 
 pub struct Book {
-    pub views: Vec<View>,
-    pub plans: Vec<Plan>,
-    pub labels: Vec<Label>,
-    pub errors: Vec<String>,
-    pub decisions: Vec<bool>,
-    pub keywords: bool,
+    pub mode: Mode,
+    pub rules: Vec<Rule>,
+    pub groups: Vec<Group>,
+    /// How many files in the folders are hidden, or don't end in .yml or .yaml.
+    pub left_out: usize,
+}
+
+impl Rule {
+    fn new(place: &str) -> Rule {
+        Rule {
+            place: String::from(place), id: String::new(), title: String::new(), author: String::new(),
+            level: Level::Unset, log: String::new(), state: State::Other,
+            hits: Hits { count: 0, first: String::new(), last: String::new(), at: String::new() },
+        }
+    }
+
+    /// The members of a JSON object that name the rule.
+    pub fn json(&self, number: usize) -> String {
+        format!(
+            "\"rule\":{number},\"source\":{},\"id\":{},\"title\":{},\"author\":{},\"level\":{},\"logsource\":{}",
+            quote(&self.place), quote(&self.id), quote(&self.title), quote(&self.author),
+            quote(level(self.level)), quote(&self.log)
+        )
+    }
+}
+
+pub fn level(level: Level) -> &'static str {
+    match level {
+        Level::Critical => "critical",
+        Level::High => "high",
+        Level::Medium => "medium",
+        Level::Low => "low",
+        Level::Informational => "info",
+        Level::Unset => "no level",
+    }
+}
+
+fn joined(log: &Log) -> String {
+    let mut name = String::new();
+    for part in [&log.product, &log.category, &log.service] {
+        if !part.is_empty() {
+            if !name.is_empty() {
+                name.push('/');
+            }
+            name.push_str(&lowered(part));
+        }
+    }
+    name
+}
+
+/// A rule is for this log if everything that its logsource names is so.
+fn suits(rule: &Log, given: &Log) -> bool {
+    let same = |a: &str, b: &str| a.is_empty() || lowered(a) == lowered(b);
+    same(&rule.product, &given.product) && same(&rule.category, &given.category) && same(&rule.service, &given.service)
 }
 
 impl Book {
-    pub fn new() -> Self {
-        Book {
-            views: Vec::new(), plans: Vec::new(), labels: Vec::new(),
-            errors: Vec::new(), decisions: Vec::new(), keywords: false,
-        }
+    pub fn new(mode: Mode) -> Self {
+        Book { mode, rules: Vec::new(), groups: Vec::new(), left_out: 0 }
     }
 
     pub fn load(&mut self, path: &str, depth: usize) {
         if let Err(reason) = self.visit(path, depth) {
-            self.refuse(path, At { line: 1, column: 1 }.error(reason), "");
+            self.refuse(Rule::new(path), At { line: 1, column: 1 }.error(reason));
         }
     }
 
@@ -43,17 +136,20 @@ impl Book {
             if depth >= 128 {
                 return Err("directory depth exceeds 128");
             }
-            let mut paths = Vec::new();
+            let mut names = Vec::new();
             for entry in fs::read_dir(path).map_err(|_| "unreadable directory")? {
-                let child = entry.map_err(|_| "directory entry error")?.path();
-                paths.push(String::from(child.as_path().to_str().ok_or("non-UTF-8 path")?));
+                let child = entry.map_err(|_| "directory entry error")?;
+                names.push(String::from(child.file_name().to_str().ok_or("a name in this folder is not UTF-8")?));
             }
-            if paths.is_empty() {
-                return Err("empty directory");
-            }
-            paths.sort();
-            for child in paths {
-                self.load(&child, depth + 1);
+            names.sort();
+            for name in names {
+                let child = format!("{}/{name}", path.strip_suffix("/").unwrap_or(path));
+                let rule = name.ends_with(".yml") || name.ends_with(".yaml");
+                if name.starts_with('.') || (!rule && fs::symlink_metadata(&child).is_ok_and(|meta| meta.is_file())) {
+                    self.left_out += 1;
+                } else {
+                    self.load(&child, depth + 1);
+                }
             }
             return Ok(());
         }
@@ -112,10 +208,12 @@ impl Book {
             offset += raw.len() + 1;
             current += 1;
         }
-        self.document(&format!("{path}#{number}"), &content[start..], line);
+        let place = if number == 1 { String::from(path) } else { format!("{path}#{number}") };
+        self.document(&place, &content[start..], line);
     }
 
-    fn document(&mut self, source: &str, bytes: &[u8], line: usize) {
+    fn document(&mut self, place: &str, bytes: &[u8], line: usize) {
+        let mut rule = Rule::new(place);
         let text = match std::str::from_utf8(bytes) {
             Ok(s) => s,
             Err(e) => {
@@ -128,54 +226,79 @@ impl Book {
                         at.column += 1;
                     }
                 }
-                self.refuse(source, at.error("invalid rule UTF-8"), "");
+                self.refuse(rule, at.error("invalid rule UTF-8"));
                 return;
             }
         };
-        let node = match document::read(text, line) {
-            Ok(node) => node,
-            Err(e) => {
-                self.refuse(source, e, "");
+        let root = match document::read(text, line) {
+            Ok(root) => root,
+            Err(problem) => {
+                self.refuse(rule, problem);
                 return;
             }
         };
-        match rules::accept(&node, source, &mut self.views) {
-            Err(e) => self.refuse(source, e, &metadata(&node)),
-            Ok(rule) => {
-                self.decisions.push(true);
-                self.keywords = self.keywords || rule.keywords;
-                let fields = format!(
-                    "\"source\":{},\"occurrence\":{},\"id\":{},\"title\":{},\"author\":{}",
-                    quote(source), self.decisions.len(), quote(&rule.id),
-                    quote(&rule.title), quote(&rule.author)
-                );
-                self.labels.push(Label { fields, slots: rule.slots, keywords: rule.keywords });
-                self.plans.push(rule.plan);
+        rule.level = rules::level(&root);
+        rule.title = rules::title(&root);
+        let head = match rules::head(&root, place) {
+            Ok(head) => head,
+            Err(problem) => {
+                self.refuse(rule, problem);
+                return;
+            }
+        };
+        rule.id = head.id;
+        rule.author = head.author;
+        rule.log = joined(&head.log);
+
+        let group = match self.choice(&head.log) {
+            Choice::These(events) => self.group_for(&rule.log, events),
+            Choice::Other => {
+                self.rules.push(rule);
+                return;
+            }
+            Choice::Refused(reason) => {
+                self.refuse(rule, root.at.error(&reason));
+                return;
+            }
+        };
+        match rules::body(&root, &mut self.groups[group].views) {
+            Err(problem) => self.refuse(rule, problem),
+            Ok(body) => {
+                let taken = &mut self.groups[group];
+                rule.state = State::Taken(group, taken.plans.len());
+                taken.keywords = taken.keywords || body.keywords;
+                taken.plans.push(body.plan);
+                taken.slots.push(body.slots);
+                taken.rules.push(self.rules.len());
+                self.rules.push(rule);
             }
         }
     }
 
-    fn refuse(&mut self, source: &str, problem: Problem, meta: &str) {
-        self.decisions.push(false);
-        self.errors.push(format!(
-            "{{\"kind\":\"refused\",\"source\":{},\"occurrence\":{}{},\"line\":{},\"column\":{},\"reason\":{}}}\n",
-            quote(source), self.decisions.len(), meta, problem.at.line, problem.at.column,
-            quote(&problem.reason)
-        ));
-    }
-}
-
-fn metadata(node: &Node) -> String {
-    let mut fields = String::new();
-    if let Ok(entries) = node.map() {
-        for entry in entries {
-            let name = entry.key.as_str();
-            if matches!(name, "id" | "title" | "author") {
-                if let Ok(value) = entry.value.text() {
-                    fields.push_str(&format!(",\"{name}\":{}", quote(value)));
-                }
-            }
+    fn choice(&self, log: &Log) -> Choice {
+        match &self.mode {
+            Mode::Windows => windows::events(log),
+            Mode::Named(given) => if suits(log, given) { Choice::These(None) } else { Choice::Other },
+            Mode::Any => Choice::These(None),
         }
     }
-    fields
+
+    /// The group for this log. Without a table of events there is one group.
+    fn group_for(&mut self, log: &str, events: Option<Events>) -> usize {
+        for i in 0..self.groups.len() {
+            if events.is_none() || self.groups[i].log == log {
+                return i;
+            }
+        }
+        self.groups.push(Group {
+            log: String::from(if events.is_some() { log } else { "" }), events, views: Vec::new(), spans: Vec::new(),
+            plans: Vec::new(), rules: Vec::new(), slots: Vec::new(), keywords: false, records: 0,
+        });
+        self.groups.len() - 1
+    }
+
+    fn refuse(&mut self, mut rule: Rule, problem: Problem) {
+        rule.state = State::Refused(problem);
+        self.rules.push(rule);
+    }
 }

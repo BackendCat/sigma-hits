@@ -1,154 +1,250 @@
+//! The program: reads the rules, then the records, and says what became of each rule.
+
 #![targets("x86_64-linux")]
 #![dialect(Rust)]
 
 mod book;
 mod record;
+mod report;
+mod text;
+mod windows;
 
-use book::Book;
-use coilson::Json;
-use sigma::{Value, check, partition};
+use book::{Book, Mode};
+use record::Seen;
+use rules::Log;
 use std::{env, io};
+use text::{quote, shown};
 
+const VERSION: &str = "0.1.0";
+
+/// For one rule file, and for one line of records.
 const LIMIT: usize = 4 * 1024 * 1024;
 
+const HELP: &str = "\
+Runs Sigma rules over log records, and says of each rule whether it could run at all.
+
+usage: evtx --sigma FILE.evtx... | sigma-hits --windows [--json] RULES...
+       sigma-hits --log PART=NAME[,PART=NAME...] [--json] RULES... < records.jsonl
+       sigma-hits --any-log [--json] RULES... < records.jsonl
+
+RULES are rule files, or folders, in which every .yml and .yaml file is read. A record is one JSON object per line,
+without objects or arrays inside.
+
+  --windows   The records are Windows events. Each rule runs on the events that its logsource means.
+  --log       The records are from this log, such as product=linux,service=auditd. Only rules for it run.
+              PART is product, category or service.
+  --any-log   Every rule runs on every record, whatever log it is meant for.
+  --json      Each hit with its record as a line of JSON on standard output, and what became of each rule and of
+              each bad record on standard error. Without it, a report for people comes on standard output.
+
+Status, added up: 0  Every rule for these records ran on all of them, or could not hit.
+                  1  Rules were refused.
+                  2  Records could not be read, there were none, no rule is for them, or the call is wrong.
+A hit doesn't change the status. No hit doesn't mean that nothing happened: the report says what wasn't looked for.
+";
+
+pub struct Totals {
+    pub lines: usize,
+    pub bad: Vec<(usize, &'static str)>,
+    pub bad_count: usize,
+    pub first: String,
+    pub last: String,
+    /// Windows events for which there is no rule, by channel.
+    pub unasked: Vec<(String, usize)>,
+    pub whole: bool,
+}
+
 fn main() -> u8 {
-    let Ok(mut args) = env::try_args() else {
-        eprintln!("expected UTF-8 paths");
-        return 2;
+    let Ok(args) = env::try_args() else {
+        return wrong("an argument is not UTF-8");
     };
-    args.next();
-    let mut book = Book::new();
-    for path in args {
+    let mut mode = None;
+    let mut json = false;
+    let mut paths = Vec::new();
+    let mut options = true;
+    let mut args = args.skip(1);
+    while let Some(arg) = args.next() {
+        if !options || !arg.starts_with('-') {
+            paths.push(arg);
+            continue;
+        }
+        let chosen = match arg.as_str() {
+            "--" => {
+                options = false;
+                continue;
+            }
+            "--json" => {
+                json = true;
+                continue;
+            }
+            "--help" | "-h" => {
+                write(1, HELP.as_bytes());
+                return 0;
+            }
+            "--version" => {
+                write(1, format!("sigma-hits {VERSION}\n").as_bytes());
+                return 0;
+            }
+            "--windows" => Mode::Windows,
+            "--any-log" => Mode::Any,
+            "--log" => {
+                let Some(log) = args.next().and_then(|given| log(&given)) else {
+                    return wrong("--log needs parts such as product=linux,service=auditd");
+                };
+                Mode::Named(log)
+            }
+            _ => return wrong(&format!("there is no option {}", shown(&arg, 100))),
+        };
+        if mode.is_some() {
+            return wrong("only one of --windows, --log and --any-log");
+        }
+        mode = Some(chosen);
+    }
+    let Some(mode) = mode else {
+        return wrong("say which log the records are from: --windows, --log or --any-log");
+    };
+    if paths.is_empty() {
+        return wrong("no rules given");
+    }
+
+    let mut book = Book::new(mode);
+    for path in paths {
         book.load(&path, 0);
     }
-    if book.decisions.is_empty() {
-        eprintln!("usage: sigma-check RULES...");
-        return 2;
-    }
-
-    let mut account = Account {
-        lines: 0, errors: 0, records: 0, hits: 0,
-        seen: vec![false; book.views.len()],
+    let mut totals = Totals {
+        lines: 0, bad: Vec::new(), bad_count: 0, first: String::new(), last: String::new(),
+        unasked: Vec::new(), whole: false,
     };
-    let (yes, no) = partition(&book.decisions);
-    let complete = yes.len() == book.plans.len() && yes.len() == book.labels.len() &&
-        no.len() == book.errors.len() && account.stream(&book).is_some();
-    account.close(&book, complete).unwrap_or(2)
+    totals.whole = stream(&mut book, &mut totals, json).is_some();
+    let end = report::end(&book, &totals);
+    let said = if json { write(2, report::json(&book, &totals, end).as_bytes()) } else {
+        write(1, report::text(&book, &totals).as_bytes())
+    };
+    if said.is_some() { end } else { end | 2 }
 }
 
-struct Account {
-    lines: usize,
-    records: usize,
-    errors: usize,
-    hits: usize,
-    seen: Vec<bool>,
+fn wrong(what: &str) -> u8 {
+    write(2, format!("sigma-hits: {what}. --help says more.\n").as_bytes());
+    2
 }
 
-impl Account {
-    fn stream(&mut self, book: &Book) -> Option<()> {
-        let mut buf = [0u8; 32768];
-        let mut line = Vec::new();
-        let mut oversized = false;
-        loop {
-            let n = io::read(0, &mut buf).ok()?;
-            if n == 0 {
-                if oversized || !line.is_empty() {
-                    self.process(book, &line, oversized)?;
-                }
-                return Some(());
-            }
-            let mut start = 0;
-            for i in 0..n {
-                if buf[i] == 10 {
-                    oversized = oversized || line.len() + i - start + 1 > LIMIT;
-                    if !oversized {
-                        line.extend_from_slice(&buf[start..i]);
-                    }
-                    self.process(book, &line, oversized)?;
-                    line.clear();
-                    oversized = false;
-                    start = i + 1;
-                }
-            }
-            oversized = oversized || line.len() + n - start > LIMIT;
-            if !oversized {
-                line.extend_from_slice(&buf[start..n]);
-            }
-        }
-    }
-
-    fn process(&mut self, book: &Book, raw: &[u8], oversized: bool) -> Option<()> {
-        self.lines += 1;
-        let line = self.lines;
-        let event = if oversized { Err("record exceeds 4 MiB") } else { record::project(raw, book) };
-        let record = match event {
-            Err(reason) => {
-                self.errors += 1;
-                let error = format!(
-                    "{{\"kind\":\"record_error\",\"line\":{line},\"reason\":{}}}\n", quote(reason)
-                );
-                return write(2, error.as_bytes());
-            }
-            Ok(record) => record,
+fn log(given: &str) -> Option<Log> {
+    let mut log = Log { product: String::new(), category: String::new(), service: String::new() };
+    for part in given.split(',') {
+        let (name, value) = part.split_once('=')?;
+        let place = match name {
+            "product" => &mut log.product,
+            "category" => &mut log.category,
+            "service" => &mut log.service,
+            _ => return None,
         };
-
-        for i in 0..record.fields.len() {
-            if !matches!(&record.fields[i], Value::Absent) {
-                self.seen[i] = true;
-            }
-        }
-        let (count, indices) = check(&book.plans, &record.fields, &record.words);
-        if count != book.labels.len() {
+        if value.is_empty() || !place.is_empty() {
             return None;
         }
-        for index in indices {
-            let label = book.labels.get(index)?;
-            let prefix = format!("{{\"kind\":\"hit\",{},\"line\":{line},\"record\":", label.fields);
-            write(1, prefix.as_bytes())?;
-            write(1, raw)?;
-            write(1, b"}\n")?;
-            self.hits += 1;
-        }
-        self.records += 1;
-        Some(())
+        *place = String::from(value);
     }
+    Some(log)
+}
 
-    fn close(&self, book: &Book, complete: bool) -> Option<u8> {
-        for refusal in &book.errors {
-            write(2, refusal.as_bytes())?;
+/// None if the input or the output failed before the end.
+fn stream(book: &mut Book, totals: &mut Totals, json: bool) -> Option<()> {
+    let mut buf = [0u8; 65536];
+    let mut line = Vec::new();
+    let mut oversized = false;
+    loop {
+        let n = io::read(0, &mut buf).ok()?;
+        if n == 0 {
+            if oversized || !line.is_empty() {
+                process(book, totals, json, &line, oversized)?;
+            }
+            return Some(());
         }
-        let mut missing = 0;
-        for rule in &book.labels {
-            if !rule.slots.is_empty() && !rule.slots.iter().any(|&slot| self.seen[slot]) {
-                let mut names = Vec::new();
-                for &slot in &rule.slots {
-                    let name = quote(&book.views[slot].name);
-                    if !names.contains(&name) {
-                        names.push(name);
-                    }
+        let mut start = 0;
+        for i in 0..n {
+            if buf[i] == 10 {
+                oversized = oversized || line.len() + i - start + 1 > LIMIT;
+                if !oversized {
+                    line.extend_from_slice(&buf[start..i]);
                 }
-                let warning = format!(
-                    "{{\"kind\":\"fields_absent\",{},\"fields\":[{}]}}\n",
-                    rule.fields, names.join(",")
-                );
-                write(2, warning.as_bytes())?;
-                missing += 1;
+                process(book, totals, json, &line, oversized)?;
+                line.clear();
+                oversized = false;
+                start = i + 1;
             }
         }
-        let incomplete = !complete || self.lines != self.records + self.errors;
-        let summary = format!(
-            "{{\"kind\":\"summary\",\"inputs\":{},\"accepted\":{},\"refused\":{},\"lines\":{},\"records\":{},\"record_errors\":{},\"comparisons\":{},\"hits\":{},\"fields_absent\":{},\"incomplete\":{}}}\n",
-            book.decisions.len(), book.plans.len(), book.errors.len(), self.lines, self.records,
-            self.errors, self.records * book.plans.len(), self.hits, missing, incomplete
-        );
-        write(2, summary.as_bytes())?;
-        let refused = if book.errors.is_empty() { 0 } else { 1 };
-        Some(if incomplete || self.errors > 0 { refused | 2 } else { refused })
+        oversized = oversized || line.len() + n - start > LIMIT;
+        if !oversized {
+            line.extend_from_slice(&buf[start..n]);
+        }
     }
 }
 
-fn quote(text: &str) -> String {
-    String::from_utf8(coilson::write(&Json::String(String::from(text)))).unwrap()
+fn process(book: &mut Book, totals: &mut Totals, json: bool, raw: &[u8], oversized: bool) -> Option<()> {
+    totals.lines += 1;
+    let line = totals.lines;
+    let answer = if oversized { Err("over 4 MiB") } else { record::judge(raw, book) };
+    let seen = match answer {
+        Ok(seen) => seen,
+        Err(reason) => {
+            totals.bad_count += 1;
+            if totals.bad.len() < 10 {
+                totals.bad.push((line, reason));
+            }
+            if json {
+                let error = format!("{{\"kind\":\"record_error\",\"line\":{line},\"reason\":{}}}\n", quote(reason));
+                return write(2, error.as_bytes());
+            }
+            return Some(());
+        }
+    };
+
+    if !seen.time.is_empty() {
+        if totals.first.is_empty() || seen.time < totals.first {
+            totals.first = seen.time.clone();
+        }
+        if seen.time > totals.last {
+            totals.last = seen.time.clone();
+        }
+    }
+    if let Some(channel) = &seen.unasked {
+        match totals.unasked.iter_mut().find(|(name, _)| name == channel) {
+            Some((_, count)) => *count += 1,
+            None => totals.unasked.push((channel.clone(), 1)),
+        }
+    }
+    let mut out = Vec::new();
+    for &index in &seen.hits {
+        let rule = &mut book.rules[index];
+        if rule.hits.count == 0 || seen.time < rule.hits.first {
+            rule.hits.first = seen.time.clone();
+            rule.hits.at = place(&seen, line);
+        }
+        if seen.time > rule.hits.last {
+            rule.hits.last = seen.time.clone();
+        }
+        rule.hits.count += 1;
+        if json {
+            out.extend_from_slice(format!("{{\"kind\":\"hit\",{},\"line\":{line},\"record\":", rule.json(index + 1)).as_bytes());
+            out.extend_from_slice(raw);
+            out.extend_from_slice(b"}\n");
+        }
+    }
+    write(1, &out)
+}
+
+fn place(seen: &Seen, line: usize) -> String {
+    let mut place = String::new();
+    if !seen.computer.is_empty() {
+        place.push_str(&format!("{}, ", shown(&seen.computer, 100)));
+    }
+    if !seen.file.is_empty() {
+        place.push_str(&format!("{}, ", shown(&seen.file, 300)));
+    }
+    if !seen.number.is_empty() {
+        place.push_str(&format!("record {}, ", shown(&seen.number, 30)));
+    }
+    place.push_str(&format!("line {line}"));
+    place
 }
 
 fn write(fd: u32, mut bytes: &[u8]) -> Option<()> {

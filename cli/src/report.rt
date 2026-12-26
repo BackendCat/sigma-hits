@@ -1,0 +1,318 @@
+//! What became of the rules, for people and for programs.
+
+use super::Totals;
+use super::book::{Book, Mode, Rule, State, level};
+use super::text::{counted, quote, shown};
+use rules::Level;
+use sigma::could;
+
+#[derive(Clone, Copy, PartialEq)]
+enum Fate { Refused, Other, NoRecord, CouldNotHit, Ran }
+
+fn fate(book: &Book, rule: &Rule) -> Fate {
+    match &rule.state {
+        State::Refused(_) => Fate::Refused,
+        State::Other => Fate::Other,
+        State::Taken(group, at) => {
+            let group = &book.groups[*group];
+            if group.records == 0 {
+                Fate::NoRecord
+            } else if could(&group.plans[*at], &group.spans).0 {
+                Fate::Ran
+            } else {
+                Fate::CouldNotHit
+            }
+        }
+    }
+}
+
+/// The fields that the rule asks for, and that were missing or empty in every record of its log.
+fn missing(book: &Book, rule: &Rule) -> Vec<String> {
+    let mut names = Vec::new();
+    if let State::Taken(group, at) = &rule.state {
+        let group = &book.groups[*group];
+        for &slot in &group.slots[*at] {
+            let name = &group.views[slot].name;
+            let there = slot < group.spans.len() && matches!(group.spans[slot], sigma::Span::Any);
+            if !there && !names.contains(name) {
+                names.push(name.clone());
+            }
+        }
+    }
+    names
+}
+
+fn count(fates: &[Fate], which: Fate) -> usize {
+    let mut number = 0;
+    for &fate in fates {
+        if fate == which {
+            number += 1;
+        }
+    }
+    number
+}
+
+fn fates(book: &Book) -> Vec<Fate> {
+    let mut fates = Vec::new();
+    for rule in &book.rules {
+        fates.push(fate(book, rule));
+    }
+    fates
+}
+
+fn refused(book: &Book) -> usize {
+    book.rules.iter().filter(|rule| matches!(&rule.state, State::Refused(_))).count()
+}
+
+/// The status.
+pub fn end(book: &Book, totals: &Totals) -> u8 {
+    let refused = if refused(book) > 0 { 1 } else { 0 };
+    let nothing = totals.lines == totals.bad_count || book.groups.is_empty();
+    if !totals.whole || totals.bad_count > 0 || nothing { refused | 2 } else { refused }
+}
+
+pub fn json(book: &Book, totals: &Totals, status: u8) -> String {
+    let mut out = String::new();
+    let fates = fates(book);
+    let mut hits = 0;
+    for i in 0..book.rules.len() {
+        let rule = &book.rules[i];
+        hits += rule.hits.count;
+        let fate = match fates[i] {
+            Fate::Refused => "refused",
+            Fate::Other => "other_log",
+            Fate::NoRecord => "no_record",
+            Fate::CouldNotHit => "could_not_hit",
+            Fate::Ran => "ran",
+        };
+        out.push_str(&format!("{{\"kind\":\"rule\",{},\"fate\":\"{fate}\"", rule.json(i + 1)));
+        match &rule.state {
+            State::Refused(problem) => out.push_str(&format!(
+                ",\"line\":{},\"column\":{},\"reason\":{}", problem.at.line, problem.at.column, quote(&problem.reason)
+            )),
+            State::Taken(group, _) => {
+                let mut names = Vec::new();
+                for name in missing(book, rule) {
+                    names.push(quote(&name));
+                }
+                out.push_str(&format!(
+                    ",\"records\":{},\"hits\":{},\"missing\":[{}]",
+                    book.groups[*group].records, rule.hits.count, names.join(",")
+                ));
+            }
+            State::Other => {}
+        }
+        out.push_str("}\n");
+    }
+    for (channel, count) in &totals.unasked {
+        out.push_str(&format!("{{\"kind\":\"no_rule\",\"channel\":{},\"records\":{count}}}\n", quote(channel)));
+    }
+    out.push_str(&format!(
+        "{{\"kind\":\"summary\",\"rules\":{},\"ran\":{},\"could_not_hit\":{},\"no_record\":{},\"other_log\":{},\"refused\":{},\"left_out_files\":{},\"lines\":{},\"record_errors\":{},\"hits\":{hits},\"complete\":{},\"status\":{status}}}\n",
+        book.rules.len(), count(&fates, Fate::Ran), count(&fates, Fate::CouldNotHit), count(&fates, Fate::NoRecord),
+        count(&fates, Fate::Other), count(&fates, Fate::Refused), book.left_out, totals.lines, totals.bad_count,
+        totals.whole
+    ));
+    out
+}
+
+const LEVELS: [Level; 6] =
+    [Level::Critical, Level::High, Level::Medium, Level::Low, Level::Informational, Level::Unset];
+
+/// 2026-12-26T01:02:03.1234567Z as 2026-12-26 01:02:03.
+fn moment(time: &str) -> String {
+    let short = match time.split_once('.') {
+        Some((head, _)) => head,
+        None => time,
+    };
+    shown(&short.replace("T", " "), 40)
+}
+
+pub fn text(book: &Book, totals: &Totals) -> String {
+    let mut out = String::new();
+    let mut hit = Vec::new();
+    for which in LEVELS {
+        let mut rules: Vec<&Rule> = book.rules.iter().filter(|r| r.level == which && r.hits.count > 0).collect();
+        rules.sort_by(|a, b| a.hits.first.cmp(&b.hits.first));
+        if !rules.is_empty() {
+            hit.push(format!("{} {}", rules.len(), level(which)));
+        }
+        for rule in rules {
+            rule_text(&mut out, rule);
+        }
+    }
+
+    let read = totals.lines - totals.bad_count;
+    if !hit.is_empty() {
+        out.push_str(&format!("Hits by level: {}\n", hit.join(", ")));
+    }
+    out.push_str(&format!("\nRecords: {read} read"));
+    if !totals.first.is_empty() {
+        out.push_str(&format!(", {} to {} UTC", moment(&totals.first), moment(&totals.last)));
+    }
+    out.push('\n');
+    for (line, reason) in &totals.bad {
+        out.push_str(&format!("  NOT read: line {line}: {reason}\n"));
+    }
+    if totals.bad_count > totals.bad.len() {
+        out.push_str(&format!("  NOT read: {} more\n", counted(totals.bad_count - totals.bad.len(), "line")));
+    }
+    if !totals.whole {
+        out.push_str("  STOPPED before the end: reading or writing failed\n");
+    }
+
+    out.push_str(&format!("\nRules: {}\n", book.rules.len()));
+    rules_text(&mut out, book);
+    unasked_text(&mut out, totals);
+    if book.left_out > 0 {
+        out.push_str(&format!(
+            "\n{} left out: hidden, or not named .yml or .yaml.\n", counted(book.left_out, "file")
+        ));
+    }
+
+    out.push('\n');
+    if read == 0 {
+        out.push_str("There was no record, so nothing was checked. Did the program that reads the log fail?\n");
+    } else if book.groups.is_empty() {
+        out.push_str("No rule is for these records, so nothing was checked.\n");
+    } else {
+        out.push_str(if hit.is_empty() { "No rule hit. " } else { "" });
+        out.push_str("That a rule didn't hit doesn't mean that nothing happened: only the rules that ran were looked for,\n");
+        out.push_str("and only in these records. --json gives every hit with its record, and what became of each rule.\n");
+    }
+    out
+}
+
+fn rule_text(out: &mut String, rule: &Rule) {
+    let mut name = String::from(level(rule.level));
+    while name.len() < 10 {
+        name.push(' ');
+    }
+    out.push_str(&format!("{name}{}\n", shown(&rule.title, 200)));
+    let hits = &rule.hits;
+    out.push_str(&format!("          {}", counted(hits.count, "record")));
+    if !hits.first.is_empty() {
+        out.push_str(&format!(", {}", moment(&hits.first)));
+        if hits.last != hits.first {
+            out.push_str(&format!(" to {}", moment(&hits.last)));
+        }
+    }
+    out.push_str(&format!("\n          first: {}\n          rule: {}\n\n", hits.at, shown(&rule.place, 300)));
+}
+
+/// Counts by name, the highest first.
+struct Tally {
+    rows: Vec<(String, usize, usize)>,
+}
+
+impl Tally {
+    fn add(&mut self, name: &str, level: Level) {
+        let grave = if level == Level::Critical || level == Level::High { 1 } else { 0 };
+        for row in &mut self.rows {
+            if row.0 == name {
+                row.1 += 1;
+                row.2 += grave;
+                return;
+            }
+        }
+        self.rows.push((String::from(name), 1, grave));
+    }
+
+    fn text(mut self, most: usize, what: &str) -> String {
+        self.rows.sort_by(|a, b| b.1.cmp(&a.1));
+        let mut out = String::new();
+        let mut at = 0;
+        let mut rest = 0;
+        for (name, count, _) in &self.rows {
+            if at < most {
+                out.push_str(&format!("        {count}  {}\n", shown(name, 120)));
+            } else {
+                rest += count;
+            }
+            at += 1;
+        }
+        if rest > 0 {
+            out.push_str(&format!("        {rest}  {what}\n"));
+        }
+        out
+    }
+}
+
+fn rules_text(out: &mut String, book: &Book) {
+    let fates = fates(book);
+    let mut line = |which: Fate, what: &str, tally: Option<Tally>, more: &str| {
+        let number = count(&fates, which);
+        if number == 0 {
+            return;
+        }
+        let mut grave = 0;
+        for i in 0..fates.len() {
+            let level = book.rules[i].level;
+            if fates[i] == which && (level == Level::Critical || level == Level::High) {
+                grave += 1;
+            }
+        }
+        let of = if which == Fate::Ran || which == Fate::Other { String::new() } else {
+            format!(", {grave} of them critical or high")
+        };
+        out.push_str(&format!("  {number} {what}{of}\n"));
+        if let Some(tally) = tally {
+            out.push_str(&tally.text(8, more));
+        }
+    };
+
+    let mut logs = Tally { rows: Vec::new() };
+    let mut fields = Tally { rows: Vec::new() };
+    let mut reasons = Tally { rows: Vec::new() };
+    let mut others = Tally { rows: Vec::new() };
+    for i in 0..book.rules.len() {
+        let rule = &book.rules[i];
+        match fates[i] {
+            Fate::NoRecord => logs.add(&rule.log, rule.level),
+            Fate::CouldNotHit => fields.add(&missing(book, rule).join(", "), rule.level),
+            Fate::Refused => {
+                if let State::Refused(problem) = &rule.state {
+                    let class = match problem.reason.split_once(" on ") {
+                        Some((head, _)) => head,
+                        None => problem.reason.as_str(),
+                    };
+                    reasons.add(class, rule.level);
+                }
+            }
+            Fate::Other => others.add(&rule.log, rule.level),
+            Fate::Ran => {}
+        }
+    }
+    line(Fate::Ran, "ran on every record of their log", None, "");
+    line(Fate::NoRecord, "had NO RECORD of their log here", Some(logs), "for other logs");
+    line(Fate::CouldNotHit, "COULD NOT HIT, since no record had the fields they need", Some(fields), "other fields");
+    line(Fate::Refused, "were REFUSED and did not run", Some(reasons), "for other reasons");
+    let what = if matches!(&book.mode, Mode::Windows) { "are not for Windows" } else { "are for other logs" };
+    line(Fate::Other, what, Some(others), "others");
+}
+
+fn unasked_text(out: &mut String, totals: &Totals) {
+    let mut channels = totals.unasked.clone();
+    if channels.is_empty() {
+        return;
+    }
+    channels.sort_by(|a, b| b.1.cmp(&a.1));
+    let mut all = 0;
+    for (_, count) in &channels {
+        all += count;
+    }
+    out.push_str(&format!("\nNo rule was for {} of these records:\n", all));
+    let mut rest = 0;
+    for i in 0..channels.len() {
+        let (name, count) = &channels[i];
+        if i < 8 {
+            let name = if name.is_empty() { String::from("(no channel)") } else { shown(name, 120) };
+            out.push_str(&format!("        {count}  {name}\n"));
+        } else {
+            rest += count;
+        }
+    }
+    if rest > 0 {
+        out.push_str(&format!("        {rest}  in other logs\n"));
+    }
+}

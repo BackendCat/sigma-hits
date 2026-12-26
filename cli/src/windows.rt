@@ -1,0 +1,348 @@
+//! Which Windows events a rule is for, and the names that rules use for their fields.
+
+use coilson::Json;
+use rules::Log;
+use super::text::lowered;
+
+const SYSMON: &str = "Microsoft-Windows-Sysmon/Operational";
+const POWERSHELL: &str = "Microsoft-Windows-PowerShell/Operational";
+const POWERSHELL_7: &str = "PowerShellCore/Operational";
+const CLASSIC: &str = "Windows PowerShell";
+
+struct Category {
+    name: &'static str,
+    ids: &'static [&'static str],
+    channels: &'static [&'static str],
+}
+
+struct Service {
+    name: &'static str,
+    channels: &'static [&'static str],
+}
+
+// CATEGORIES and SERVICES are the tables for Windows in the Sigma taxonomy 2.1.0, which is in the public domain:
+// https://github.com/SigmaHQ/sigma-specification/blob/v2.1.0/specification/sigma-appendix-taxonomy.md
+// tests/taxonomy.py compares them with it. What stands there under another name than in real logs has the real name too.
+const CATEGORIES: [Category; 35] = [
+    Category { name: "process_creation", ids: &["1"], channels: &[SYSMON] },
+    Category { name: "file_change", ids: &["2"], channels: &[SYSMON] },
+    Category { name: "network_connection", ids: &["3"], channels: &[SYSMON] },
+    Category { name: "sysmon_status", ids: &["4", "16"], channels: &[SYSMON] },
+    Category { name: "process_termination", ids: &["5"], channels: &[SYSMON] },
+    Category { name: "driver_load", ids: &["6"], channels: &[SYSMON] },
+    Category { name: "image_load", ids: &["7"], channels: &[SYSMON] },
+    Category { name: "create_remote_thread", ids: &["8"], channels: &[SYSMON] },
+    Category { name: "raw_access_thread", ids: &["9"], channels: &[SYSMON] },
+    Category { name: "process_access", ids: &["10"], channels: &[SYSMON] },
+    Category { name: "file_event", ids: &["11"], channels: &[SYSMON] },
+    Category { name: "registry_event", ids: &["12", "13", "14"], channels: &[SYSMON] },
+    Category { name: "registry_add", ids: &["12"], channels: &[SYSMON] },
+    Category { name: "registry_delete", ids: &["12"], channels: &[SYSMON] },
+    Category { name: "registry_set", ids: &["13"], channels: &[SYSMON] },
+    Category { name: "registry_rename", ids: &["14"], channels: &[SYSMON] },
+    Category { name: "create_stream_hash", ids: &["15"], channels: &[SYSMON] },
+    Category { name: "pipe_created", ids: &["17", "18"], channels: &[SYSMON] },
+    Category { name: "wmi_event", ids: &["19", "20", "21"], channels: &[SYSMON] },
+    Category { name: "dns_query", ids: &["22"], channels: &[SYSMON] },
+    Category { name: "file_delete", ids: &["23"], channels: &[SYSMON] },
+    Category { name: "clipboard_capture", ids: &["24"], channels: &[SYSMON] },
+    Category { name: "process_tampering", ids: &["25"], channels: &[SYSMON] },
+    Category { name: "file_delete_detected", ids: &["26"], channels: &[SYSMON] },
+    Category { name: "file_block_executable", ids: &["27"], channels: &[SYSMON] },
+    Category { name: "file_block_shredding", ids: &["28"], channels: &[SYSMON] },
+    Category { name: "file_executable_detected", ids: &["29"], channels: &[SYSMON] },
+    Category { name: "sysmon_error", ids: &["255"], channels: &[SYSMON] },
+    // These two come from tracing (ETW), and no event log has them.
+    Category { name: "file_access", ids: &[], channels: &[] },
+    Category { name: "file_rename", ids: &[], channels: &[] },
+    Category { name: "ps_classic_start", ids: &["400"], channels: &[CLASSIC] },
+    Category { name: "ps_classic_provider_start", ids: &["600"], channels: &[CLASSIC] },
+    Category { name: "ps_classic_script", ids: &["800"], channels: &[CLASSIC] },
+    Category { name: "ps_module", ids: &["4103"], channels: &[POWERSHELL, POWERSHELL_7] },
+    Category { name: "ps_script", ids: &["4104"], channels: &[POWERSHELL, POWERSHELL_7] },
+];
+
+const SERVICES: [Service; 51] = [
+    Service { name: "application", channels: &["Application"] },
+    Service { name: "application-experience", channels: &[
+        "Microsoft-Windows-Application-Experience/Program-Telemetry",
+        "Microsoft-Windows-Application-Experience/Program-Compatibility-Assistant",
+    ] },
+    Service { name: "applocker", channels: &[
+        "Microsoft-Windows-AppLocker/MSI and Script",
+        "Microsoft-Windows-AppLocker/EXE and DLL",
+        "Microsoft-Windows-AppLocker/Packaged app-Deployment",
+        "Microsoft-Windows-AppLocker/Packaged app-Execution",
+    ] },
+    Service { name: "appmodel-runtime", channels: &["Microsoft-Windows-AppModel-Runtime/Admin"] },
+    Service { name: "appxdeployment-server", channels: &["Microsoft-Windows-AppXDeploymentServer/Operational"] },
+    Service { name: "appxpackaging-om", channels: &["Microsoft-Windows-AppxPackaging/Operational"] },
+    Service { name: "bitlocker", channels: &["Microsoft-Windows-BitLocker/BitLocker Management"] },
+    Service { name: "bits-client", channels: &["Microsoft-Windows-Bits-Client/Operational"] },
+    Service { name: "capi2", channels: &["Microsoft-Windows-CAPI2/Operational"] },
+    Service { name: "certificateservicesclient-lifecycle-system", channels: &[
+        "Microsoft-Windows-CertificateServicesClient-Lifecycle-System/Operational",
+    ] },
+    Service { name: "codeintegrity-operational", channels: &["Microsoft-Windows-CodeIntegrity/Operational"] },
+    Service { name: "dhcp", channels: &["Microsoft-Windows-DHCP-Server/Operational"] },
+    Service { name: "diagnosis-scripted", channels: &["Microsoft-Windows-Diagnosis-Scripted/Operational"] },
+    Service { name: "dns-client", channels: &[
+        "Microsoft-Windows-DNS Client Events/Operational",
+        "Microsoft-Windows-DNS-Client/Operational", // As in the events.
+    ] },
+    Service { name: "dns-server", channels: &["DNS Server"] },
+    Service { name: "dns-server-analytic", channels: &[
+        "Microsoft-Windows-DNS-Server/Analytical",
+        "Microsoft-Windows-DNSServer/Analytical", // As in the events.
+    ] },
+    Service { name: "dns-server-audit", channels: &[
+        "Microsoft-Windows-DNS-Server/Audit",
+        "Microsoft-Windows-DNSServer/Audit", // As in the events.
+    ] },
+    Service { name: "driver-framework", channels: &["Microsoft-Windows-DriverFrameworks-UserMode/Operational"] },
+    Service { name: "firewall-as", channels: &[
+        "Microsoft-Windows-Windows Firewall With Advanced Security/Firewall",
+    ] },
+    Service { name: "hyper-v-worker", channels: &[
+        "Microsoft-Windows-Hyper-V-Worker",
+        "Microsoft-Windows-Hyper-V-Worker-Admin", // As in the events, and the next one.
+        "Microsoft-Windows-Hyper-V-Worker-Operational",
+    ] },
+    Service { name: "iis-configuration", channels: &["Microsoft-IIS-Configuration/Operational"] },
+    Service { name: "kernel-event-tracing", channels: &[
+        "Microsoft-Windows-Kernel-EventTracing",
+        "Microsoft-Windows-Kernel-EventTracing/Admin", // As in the events.
+    ] },
+    Service { name: "kernel-shimengine", channels: &[
+        "Microsoft-Windows-Kernel-ShimEngine/Operational",
+        "Microsoft-Windows-Kernel-ShimEngine/Diagnostic",
+    ] },
+    Service { name: "ldap", channels: &["Microsoft-Windows-LDAP-Client/Debug"] },
+    Service { name: "lsa-server", channels: &["Microsoft-Windows-LSA/Operational"] },
+    Service { name: "msexchange-management", channels: &["MSExchange Management"] },
+    Service { name: "ntfs", channels: &["Microsoft-Windows-Ntfs/Operational"] },
+    Service { name: "ntlm", channels: &["Microsoft-Windows-NTLM/Operational"] },
+    Service { name: "openssh", channels: &["OpenSSH/Operational"] },
+    Service { name: "powershell", channels: &[POWERSHELL] },
+    Service { name: "powershell-classic", channels: &[CLASSIC] },
+    Service { name: "printservice-admin", channels: &["Microsoft-Windows-PrintService/Admin"] },
+    Service { name: "printservice-operational", channels: &["Microsoft-Windows-PrintService/Operational"] },
+    Service { name: "security", channels: &["Security"] },
+    Service { name: "security-mitigations", channels: &[
+        "Microsoft-Windows-Security-Mitigations/Kernel Mode",
+        "Microsoft-Windows-Security-Mitigations/User Mode",
+    ] },
+    Service { name: "sense", channels: &["Microsoft-Windows-SENSE/Operational"] },
+    Service { name: "servicebus-client", channels: &[
+        "Microsoft-ServiceBus-Client/Operational",
+        "Microsoft-ServiceBus-Client/Admin",
+    ] },
+    Service { name: "shell-core", channels: &["Microsoft-Windows-Shell-Core/Operational"] },
+    Service { name: "smbclient-security", channels: &["Microsoft-Windows-SmbClient/Security"] },
+    Service { name: "sysmon", channels: &[SYSMON] },
+    Service { name: "system", channels: &["System"] },
+    Service { name: "taskscheduler", channels: &["Microsoft-Windows-TaskScheduler/Operational"] },
+    Service { name: "terminalservices-localsessionmanager", channels: &[
+        "Microsoft-Windows-TerminalServices-LocalSessionManager/Operational",
+    ] },
+    Service { name: "vhdmp", channels: &[
+        "Microsoft-Windows-VHDMP/Operational",
+        "Microsoft-Windows-VHDMP-Operational", // As in the events.
+    ] },
+    Service { name: "windefend", channels: &["Microsoft-Windows-Windows Defender/Operational"] },
+    Service { name: "wmi", channels: &["Microsoft-Windows-WMI-Activity/Operational"] },
+    // SigmaHQ's rules use these, and the taxonomy doesn't have them.
+    Service { name: "microsoft-servicebus-client", channels: &[
+        "Microsoft-ServiceBus-Client/Operational",
+        "Microsoft-ServiceBus-Client/Admin",
+    ] },
+    Service { name: "smbclient-connectivity", channels: &["Microsoft-Windows-SmbClient/Connectivity"] },
+    Service { name: "smbserver-connectivity", channels: &["Microsoft-Windows-SMBServer/Connectivity"] },
+    Service { name: "smbserver-security", channels: &["Microsoft-Windows-SMBServer/Security"] },
+    Service { name: "smbserver-audit", channels: &["Microsoft-Windows-SMBServer/Audit"] },
+];
+
+/// The events of a rule's log: those of one of these channels, if the list isn't empty, with one of these IDs, likewise.
+pub struct Events {
+    channels: Vec<String>,
+    ids: &'static [&'static str],
+    /// How EventType begins. Sysmon has one ID for a key that is made and for one that is deleted.
+    event_type: &'static str,
+    /// Whether event 4688 of the Security log belongs here too.
+    audit: bool,
+}
+
+pub enum Choice {
+    /// None for all records.
+    These(Option<Events>),
+    /// Not for Windows.
+    Other,
+    Refused(String),
+}
+
+/// What of a record a rule sees.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Fit { No, AsItIs, AsProcess }
+
+pub fn events(log: &Log) -> Choice {
+    let named = lowered(&log.product) == "windows";
+    if !named && !log.product.is_empty() {
+        return Choice::Other;
+    }
+    let mut events = Events { channels: Vec::new(), ids: &[], event_type: "", audit: false };
+    if !log.service.is_empty() {
+        let name = lowered(&log.service);
+        let Some(service) = SERVICES.iter().find(|service| service.name == name) else {
+            return unknown(named, "service", &log.service);
+        };
+        for channel in service.channels {
+            events.channels.push(plain(channel));
+        }
+    }
+    if !log.category.is_empty() {
+        let name = lowered(&log.category);
+        let Some(category) = CATEGORIES.iter().find(|category| category.name == name) else {
+            return unknown(named, "category", &log.category);
+        };
+        if category.channels.is_empty() {
+            return Choice::Refused(format!("{name} events come from tracing (ETW), and no event log has them"));
+        }
+        let mut channels = Vec::new();
+        for channel in category.channels {
+            let channel = plain(channel);
+            if log.service.is_empty() || events.channels.contains(&channel) {
+                channels.push(channel);
+            }
+        }
+        events.audit = name == "process_creation" &&
+            (log.service.is_empty() || events.channels.contains(&String::from("security")));
+        if channels.is_empty() && !events.audit {
+            return Choice::Refused(format!("service {} has no {name} events", log.service));
+        }
+        events.channels = channels;
+        events.ids = category.ids;
+        events.event_type = match name.as_str() {
+            "registry_add" => "Create",
+            "registry_delete" => "Delete",
+            _ => "",
+        };
+    }
+    Choice::These(Some(events))
+}
+
+fn unknown(named: bool, part: &str, name: &str) -> Choice {
+    if named { Choice::Refused(format!("no Windows log is known for {part} {name}")) } else { Choice::Other }
+}
+
+/// Names of channels and fields differ in case and in spaces between Windows and the rules.
+fn plain(name: &str) -> String {
+    lowered(name).replace(" ", "")
+}
+
+/// What decides where a record belongs.
+pub struct Origin {
+    pub channel: String,
+    plain: String,
+    id: String,
+    event_type: String,
+}
+
+impl Origin {
+    pub fn of(event: &Json) -> Origin {
+        let channel = text(event, "Channel");
+        Origin { plain: plain(&channel), channel, id: text(event, "EventID"), event_type: text(event, "EventType") }
+    }
+}
+
+fn text(event: &Json, name: &str) -> String {
+    match event.get(name) {
+        Some(Json::String(s)) => s.clone(),
+        Some(Json::Number(n)) => String::from(n.as_str()),
+        _ => String::new(),
+    }
+}
+
+impl Events {
+    pub fn fit(&self, origin: &Origin) -> Fit {
+        if self.audit && origin.plain == "security" && origin.id == "4688" {
+            return Fit::AsProcess;
+        }
+        // Security alone was asked for, and nothing but 4688 is a process there.
+        if self.audit && self.channels.is_empty() {
+            return Fit::No;
+        }
+        let here = (self.channels.is_empty() || self.channels.contains(&origin.plain)) &&
+            (self.ids.is_empty() || self.ids.contains(&origin.id.as_str())) &&
+            origin.event_type.starts_with(self.event_type);
+        if here { Fit::AsItIs } else { Fit::No }
+    }
+}
+
+/// Adds the names that rules use: `NewValue` for `New Value`, `Operation` for `UserData.Operation_ClientFailure.Operation`,
+/// and `Data` for all of `Data[0]`, `Data[1]` and so on, one per line. A name that is there already stays as it is.
+pub fn add_names(event: &mut Json) {
+    let Json::Object(fields) = event else { return; };
+    let mut more: Vec<(String, Json)> = Vec::new();
+    let mut data: Option<String> = None;
+    for (name, value) in fields.iter() {
+        let Json::String(value) = value else { continue; };
+        if name.starts_with("Data[") {
+            match &mut data {
+                None => data = Some(value.clone()),
+                Some(lines) => {
+                    lines.push('\n');
+                    lines.push_str(value);
+                }
+            }
+            continue;
+        }
+        let mut inner = name.as_str();
+        if let Some(rest) = name.strip_prefix("UserData.") {
+            if let Some((_, tail)) = rest.split_once('.') {
+                inner = tail;
+            }
+        }
+        let new = inner.replace(" ", "");
+        if new != *name && !has(fields, &new) && !has(&more, &new) {
+            more.push((new, Json::String(value.clone())));
+        }
+    }
+    if let Some(lines) = data {
+        if !has(fields, "Data") {
+            more.push((String::from("Data"), Json::String(lines)));
+        }
+    }
+    fields.append(&mut more);
+}
+
+fn has(fields: &[(String, Json)], name: &str) -> bool {
+    fields.iter().any(|(other, _)| other == name)
+}
+
+/// Event 4688 with the names of Sysmon's event 1. What 4688 doesn't have, such as OriginalFileName, stays missing.
+/// ProcessId is left out: there it is the parent's, and in another notation.
+pub fn as_process(event: &Json) -> Json {
+    let mut renamed = Vec::new();
+    if let Json::Object(fields) = event {
+        for (name, value) in fields {
+            let Json::String(value) = value else {
+                if name == "EventID" {
+                    if let Json::Number(_) = value {
+                        renamed.push((name.clone(), Json::String(String::from("4688"))));
+                    }
+                }
+                continue;
+            };
+            let name = match name.as_str() {
+                "NewProcessName" => "Image",
+                "ParentProcessName" => "ParentImage",
+                "MandatoryLabel" => "IntegrityLevel",
+                "SubjectLogonId" => "LogonId",
+                "ProcessId" => continue,
+                other => other,
+            };
+            renamed.push((String::from(name), Json::String(value.clone())));
+        }
+    }
+    Json::Object(renamed)
+}

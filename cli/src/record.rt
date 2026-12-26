@@ -1,43 +1,119 @@
+//! One line of input against the rules for its log.
+
+use super::book::{Book, Group, Mode};
+use super::windows::{self, Fit, Origin};
+use coilson::Json;
 use projection::Cell;
 use rules::symbols;
-use sigma::Value;
-use super::book::Book;
+use sigma::{Span, Value, check};
 
-pub struct Record {
-    pub fields: Vec<Value>,
-    pub words: Vec<Vec<u32>>,
+pub struct Seen {
+    /// When it happened, as the record says. Empty if it is no Windows event.
+    pub time: String,
+    pub computer: String,
+    pub file: String,
+    pub number: String,
+    /// The channel, if it is a Windows event and there is no rule for it.
+    pub unasked: Option<String>,
+    /// The rules that hit, by their places in `Book::rules`.
+    pub hits: Vec<usize>,
 }
 
-pub fn project(line: &[u8], book: &Book) -> Result<Record, &'static str> {
+pub fn judge(line: &[u8], book: &mut Book) -> Result<Seen, &'static str> {
     if !projection::flat(line) {
-        return Err("array, nested object or over 256 JSON fields");
+        return Err("a nested object or array, or over 256 fields");
     }
-    let event = strict::strict(line).ok_or("invalid JSON, Unicode or duplicate JSON key")?;
-    let (cells, texts) = match projection::project(&event, &book.views, book.keywords) {
-        projection::Record::BadShape => return Err("expected JSON object"),
-        projection::Record::BadNumber => return Err("expected integer of at most 128 characters"),
-        projection::Record::Row(cells, texts) => (cells, texts),
+    let mut event = strict::strict(line).ok_or("not JSON, not UTF-8, or a name occurs twice")?;
+    // Checks the whole record, also what no rule asks for.
+    match projection::project(&event, &[], false) {
+        projection::Record::BadShape => return Err("not a JSON object"),
+        projection::Record::BadNumber => return Err("a number with a fraction or exponent, or over 128 characters"),
+        projection::Record::Row(_, _) => {}
+    }
+    let mut seen = Seen {
+        time: String::new(), computer: String::new(), file: String::new(), number: String::new(),
+        unasked: None, hits: Vec::new(),
     };
-    let mut words = Vec::new();
-    for text in texts {
-        words.push(symbols(&text, false, false));
+    if !matches!(&book.mode, Mode::Windows) {
+        for group in &mut book.groups {
+            ask(&event, group, &mut seen.hits)?;
+        }
+        return Ok(seen);
     }
-    let mut fields = Vec::with_capacity(book.views.len());
+
+    seen.time = text(&event, "TimeCreated_SystemTime");
+    seen.computer = text(&event, "Computer");
+    seen.file = text(&event, "__file");
+    seen.number = text(&event, "EventRecordID");
+    let origin = Origin::of(&event);
+    windows::add_names(&mut event);
+    let mut asked = false;
+    for group in &mut book.groups {
+        let fit = match &group.events {
+            Some(events) => events.fit(&origin),
+            None => Fit::AsItIs,
+        };
+        match fit {
+            Fit::No => continue,
+            Fit::AsItIs => ask(&event, group, &mut seen.hits)?,
+            Fit::AsProcess => ask(&windows::as_process(&event), group, &mut seen.hits)?,
+        }
+        asked = true;
+    }
+    if !asked {
+        seen.unasked = Some(origin.channel);
+    }
+    seen.hits.sort_unstable();
+    Ok(seen)
+}
+
+fn text(event: &Json, name: &str) -> String {
+    match event.get(name) {
+        Some(Json::String(s)) => s.clone(),
+        _ => String::new(),
+    }
+}
+
+fn ask(event: &Json, group: &mut Group, hits: &mut Vec<usize>) -> Result<(), &'static str> {
+    let projection::Record::Row(cells, texts) = projection::project(event, &group.views, group.keywords) else {
+        return Err("not a flat JSON object");
+    };
+    while group.spans.len() < group.views.len() {
+        group.spans.push(Span::Never);
+    }
+    let mut fields = Vec::with_capacity(cells.len());
     for cell in cells {
+        let slot = fields.len();
         let value = match cell {
             Cell::Absent => Value::Absent,
             Cell::Text(s) => {
-                let view = &book.views[fields.len()];
-                if view.network {
-                    Value::Text(rules::address(&s))
-                } else {
-                    Value::Text(symbols(&s, view.cased, view.windash))
+                if !s.is_empty() {
+                    group.spans[slot] = Span::Any;
+                } else if matches!(group.spans[slot], Span::Never) {
+                    group.spans[slot] = Span::Blank;
                 }
+                let view = &group.views[slot];
+                Value::Text(if view.network { rules::address(&s) } else { symbols(&s, view.cased, view.windash) })
             }
-            Cell::Literal(v) => Value::Scalar(v),
+            Cell::Literal(v) => {
+                group.spans[slot] = Span::Any;
+                Value::Scalar(v)
+            }
             Cell::Nested => return Err("nested JSON value"),
         };
         fields.push(value);
     }
-    Ok(Record { fields, words })
+    let mut words = Vec::new();
+    for text in texts {
+        words.push(symbols(&text, false, false));
+    }
+    group.records += 1;
+    let (count, indices) = check(&group.plans, &fields, &words);
+    if count != group.rules.len() {
+        return Err("internal error: a rule was left out");
+    }
+    for index in indices {
+        hits.push(group.rules[index]);
+    }
+    Ok(())
 }

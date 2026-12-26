@@ -19,8 +19,7 @@ pub fn resolve(node: &Node) -> Parsed<Atom<'_>> {
         "" => return Err(node.at.error("implicit empty value")),
         _ => {}
     }
-    let digits = text.strip_prefix('-').unwrap_or(text);
-    if decimal(digits) && (digits == "0" || !digits.starts_with('0')) {
+    if integral(text) {
         if text.len() > 128 {
             return Err(node.at.error("integer exceeds 128 characters"));
         }
@@ -30,6 +29,12 @@ pub fn resolve(node: &Node) -> Parsed<Atom<'_>> {
         return Err(node.at.error(&format!("quote ambiguous scalar {text}")));
     }
     Ok(Atom::Text(text))
+}
+
+/// Whether this is how a decimal integer is spelled in JSON.
+pub fn integral(text: &str) -> bool {
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    decimal(digits) && (digits == "0" || !digits.starts_with('0'))
 }
 
 fn decimal(s: &str) -> bool {
