@@ -50,13 +50,20 @@ With `--windows`, each `evtx --flat` run must [end with its count and status](do
 For x86-64 Linux.
 
 ```sh
-for p in evtx sigma-hits; do
-  curl -LO https://github.com/BackendCat/$p/releases/download/v0.1.0/$p-0.1.0-linux-x86_64.tar.gz
-  curl -LO https://github.com/BackendCat/$p/releases/download/v0.1.0/$p-0.1.0-linux-x86_64.tar.gz.sha256
-  sha256sum -c $p-0.1.0-linux-x86_64.tar.gz.sha256 && tar -xf $p-0.1.0-linux-x86_64.tar.gz
-  sudo install $p-0.1.0-linux-x86_64/$p /usr/local/bin/
-done
-git clone --depth 1 https://github.com/SigmaHQ/sigma      # the rules, under their own licence
+(
+  set -e
+  install_release() {
+    file=${2##*/}
+    curl -fLO "$2"
+    curl -fLO "$2.sha256"
+    sha256sum -c "$file.sha256"
+    tar -xf "$file"
+    sudo install "${file%.tar.gz}/$1" /usr/local/bin/
+  }
+  install_release evtx https://github.com/BackendCat/evtx/releases/download/v0.1.0/evtx-0.1.0-linux-x86_64.tar.gz
+  install_release sigma-hits https://github.com/BackendCat/sigma-hits/releases/download/v0.1.0/sigma-hits-0.1.0-linux-x86_64.tar.gz
+  git clone --depth 1 https://github.com/SigmaHQ/sigma
+)
 ```
 
 Check the build with `gh attestation verify sigma-hits-0.1.0-linux-x86_64.tar.gz --repo BackendCat/sigma-hits`.
