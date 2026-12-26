@@ -128,7 +128,7 @@ evtx --flat Logs | sigma-hits --windows --json sigma/rules/windows 2> rules.json
 ## Compared to
 
 On 85,063 public attack events, 0.3.0 and 0.2.0 gave the same 9,342 hits across those three folders.
-With channel filters off, Hayabusa 4.6.0 found 9,576 [Windows pairs](docs/meaning.md#raw-windows-rules) against 8,375 here.
+With channel filters off, Hayabusa 4.6.0 found 2,085 [Windows pairs](docs/meaning.md#raw-windows-rules) we missed and missed 884 we found.
 
 Counting each rule, record number and second once across paths gave 3,690 new hits in 0.2.0.
 One rule, Metasploit SMB Authentication, accounts for 3,562.
