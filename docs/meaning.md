@@ -207,9 +207,7 @@ delimiters in `CommandLine`. Zircolite got SQL with inline flags.
 | Same with `(?m)` and `(?s)` | yes | yes | yes | yes |
 | `last$` on `last` followed by LF | no | yes | no | yes |
 
-Hayabusa's reported value lost the final LF and showed a space in place
-of vertical tab. Its answer includes the way it reads the event. Use
-explicit ranges for rules where the distinction matters.
+Hayabusa dropped the final LF. In verbose JSON, `ExtraFieldInfo.CommandLine` replaced vertical tab with a space. `Details.Cmdline` omitted it.
 
 ## COULD NOT HIT
 
