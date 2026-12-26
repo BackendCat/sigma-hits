@@ -40,7 +40,8 @@ def documents(content):
     start = 0
     for match in DOCUMENT.finditer(content):
         prefix = content[start:match.start()]
-        if any(line.strip() and not line.lstrip().startswith(b"#") for line in prefix.splitlines()):
+        # A directive belongs to the following document and must refuse it.
+        if any(line.strip() and not line.lstrip().startswith((b"#", b"%")) for line in prefix.splitlines()):
             yield prefix
             start = match.start()
     yield content[start:]

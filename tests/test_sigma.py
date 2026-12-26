@@ -1,4 +1,5 @@
 from array import array
+import io
 import itertools
 import json
 import os
@@ -7,6 +8,7 @@ import re
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 from adapter.command import parse
 from adapter.model import Projection, Refusal
@@ -216,6 +218,34 @@ class Command(unittest.TestCase):
         status, hits, errors = self.run_check(rules, b'{"F":2}')
         self.assertEqual((status, errors[-1]["accepted"]), (0, 2))
         self.assertEqual(hits[0]["occurrence"], 2)
+        status, hits, errors = self.run_check("%YAML 1.1\n---\n" + source("F: 1"), b'{"F":1}')
+        self.assertEqual((status, hits, errors[-1]["inputs"]), (1, [], 1))
+        self.assertIn("directive", errors[0]["reason"])
+
+    def test_broken_worker(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as directory:
+            path = Path(directory)
+            (path / "rules.yml").write_text(source("F: 1"))
+            with patch("adapter.stream.WORKER", path / "missing"), \
+                    patch("sys.argv", ["sigma-check", directory]), patch("sys.stderr", io.StringIO()) as errors:
+                from adapter.command import main
+                self.assertEqual(main(), 2)
+                self.assertTrue(json.loads(errors.getvalue().splitlines()[-1])["incomplete"])
+
+        with self.assertRaisesRegex(OSError, "partition order"):
+            with worker([], [], [1]):
+                self.fail("accepted a wrong refusal index")
+        with worker([]) as process:
+            with self.assertRaisesRegex(OSError, "incomplete rule evaluation"):
+                judge(process, 1, array("I", [1, 0, 0]))
+
+    def test_size_limits(self):
+        huge = "x" * (4 * 1024 * 1024 + 1)
+        status, hits, errors = self.run_check(huge, b"{}\n")
+        self.assertEqual((status, hits, errors[-1]["refused"]), (1, [], 1))
+        status, hits, errors = self.run_check(source("F: 1"), huge.encode() + b'\n{"F":1}')
+        self.assertEqual((status, errors[-1]["record_errors"]), (2, 1))
+        self.assertEqual(hits[0]["line"], 2)
 
     def test_inputs(self):
         with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as directory:
