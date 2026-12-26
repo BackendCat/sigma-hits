@@ -1,0 +1,77 @@
+from RattleGenerated.Prelude use
+    List, Bool, [], true, false, length, eqb, ltb, cond, not, ℕ,
+    ◌∷◌, ◌&&◌, ◌||◌, ◌+◌
+from std.Option use Option, none, some
+from Rattle.coilson.types use
+    Array, Object, Bool as Truth, Null, Number, String, tree-Json as Json,
+    tree-Json-Object-pair-list as Members, tree-Json-Object-pair-make as member,
+    tree-Json-Object-pair-list-cons as pair, tree-Json-Object-pair-list-nil as stop
+from Rattle.coilson.specs.Find use member_of
+from Rattle.core.specs.Sequences.Search use starts_with
+from Rattle.projection.types use
+    View, Cell, Absent, Literal, Text, Nested, Record, BadShape, BadNumber, Row
+
+-- Count structural colons outside strings before decoding and checking uniqueness.
+abbrev pub guard : List ℕ → Bool → Bool → Bool → ℕ → Bool
+guard [] quoted escaped opened n = true
+guard (x ∷ xs) q e o n =
+    cond e (guard xs q false o n)
+    (cond (q && eqb x 92) (guard xs true true o n)
+    (cond (eqb x 34) (guard xs (not q) false o n)
+    (cond q (guard xs q e o n)
+    (cond (eqb x 123) (not o && guard xs false false true n)
+    (cond (eqb x 91) false
+    (cond (eqb x 58) (ltb n 256 && guard xs false false o (n + 1))
+      (guard xs q e o n)))))))
+
+abbrev pub whole : List ℕ → Bool
+whole [] = true
+whole (x ∷ xs) = not (eqb x 46 || eqb x 69 || eqb x 101) && whole xs
+
+abbrev pub acceptable : Json → Bool
+acceptable (Object _) = false
+acceptable (Array _) = false
+acceptable (Number n) = ltb (length n.text) 129 && whole n.text
+acceptable _ = true
+
+abbrev pub valid : Members → Bool
+valid stop = true
+valid (pair (member _ v) tail) = acceptable v && valid tail
+
+abbrev pub same : List ℕ → List ℕ → Bool
+same a b = eqb (length a) (length b) && starts_with eqb a b
+
+abbrev pub integer : List ℕ → List ℕ
+integer xs = 2 ∷ cond (same xs (45 ∷ 48 ∷ [])) (48 ∷ []) xs
+
+abbrev pub cell : Option Json → Cell
+cell none = Absent
+cell (some (String s)) = Text s
+cell (some (Number n)) = Literal (integer n.text)
+cell (some (Truth b)) = Literal (1 ∷ cond b 1 0 ∷ [])
+cell (some Null) = Literal (0 ∷ [])
+cell _ = Nested
+
+abbrev pub columns : Json → List View → List Cell
+columns j [] = []
+columns j (v ∷ vs) = cell (member_of v.name j) ∷ columns j vs
+
+abbrev pub reserved : List ℕ → Bool
+reserved k =
+  same k (95 ∷ 95 ∷ 105 ∷ 100 ∷ []) ||
+  same k (95 ∷ 95 ∷ 102 ∷ 105 ∷ 108 ∷ 101 ∷ []) ||
+  same k (95 ∷ 95 ∷ 111 ∷ 102 ∷ 102 ∷ 115 ∷ 101 ∷ 116 ∷ []) ||
+  same k (95 ∷ 95 ∷ 119 ∷ 114 ∷ 105 ∷ 116 ∷ 116 ∷ 101 ∷ 110 ∷ [])
+
+abbrev pub words : Members → List (List ℕ)
+words stop = []
+words (pair (member k (String s)) ms) =
+  cond (reserved k) (words ms) (s ∷ words ms)
+words (pair _ ms) = words ms
+
+abbrev pub project : Json → List View → Bool → Record
+project (Object ms) views keywords =
+  cond (valid ms)
+    (Row (columns (Object ms) views) (cond keywords (words ms) []))
+    BadNumber
+project _ _ _ = BadShape

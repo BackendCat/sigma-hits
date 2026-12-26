@@ -1,0 +1,42 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use false, ◌≡◌, ◌++◌, ◌+◌, length
+from Rattle.projection.crate.given use
+    flat-given, whole-given, valid-given, integer-given, columns-given, words-given
+from Rattle.projection.specs use
+    guard, whole as plain, valid as allowed, integer as number, columns as lookup, words as search
+from Rattle.coilson.types use tree-Json-Object-pair-list-back as members
+
+abbrev pub flat {𝓁} : flat-given {𝓁, _}
+flat = record {
+  loop-b = λ now. guard now.b-iterator now.string now.escape now.object now.fields
+    ≡ guard now.line.now false false false 0;
+}
+
+abbrev pub whole {𝓁} : whole-given {𝓁, _}
+whole = record {
+  loop-x = λ now. plain now.x-iterator ≡ plain now.bytes.now;
+}
+
+abbrev pub valid {𝓁} : valid-given {𝓁, _}
+valid = record {
+  loop-item = λ now. allowed (members now.item-iterator) ≡ allowed (members now.entries.now);
+}
+
+abbrev pub integer {𝓁} : integer-given {𝓁, _}
+integer = record {
+  loop-byte = λ now. now.out ++ now.byte-iterator ≡ number now.text.now;
+}
+
+abbrev pub columns {𝓁} : columns-given {𝓁, _}
+columns = record {
+  loop-view = λ now.
+    (now.fields ++ lookup now.event.now now.view-iterator ≡ lookup now.event.now now.views.now)
+    × (length now.fields + length now.view-iterator ≡ length now.views.now);
+}
+
+abbrev pub words {𝓁} : words-given {𝓁, _}
+words = record {
+  loop-name = λ now. now.texts ++ search (members now.name-iterator) ≡ search (members now.entries.now);
+}

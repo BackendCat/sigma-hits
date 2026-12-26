@@ -1,0 +1,10 @@
+load("@rattle//bazel:rules.bzl", "rattle_library")
+
+rattle_library(
+    name = "projection",
+    visibility = ["//visibility:public"],
+    deps = [
+        "@matrix_client//third_party/coilson",
+        "@rattle//library/std",
+    ],
+)

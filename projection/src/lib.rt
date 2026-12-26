@@ -1,0 +1,172 @@
+#![targets("x86_64-linux")]
+#![total]
+
+use coilson::Json;
+
+ghost { from Rattle.coilson.types use tree-Json-Object-pair-list-back as members };
+ghost { use Rattle.coilson.specs.Find as find };
+
+#[derive(Drop)]
+pub struct View {
+    pub name: String,
+    pub cased: bool,
+    pub windash: bool,
+    pub network: bool,
+}
+
+#[derive(Drop)]
+pub enum Cell {
+    Absent,
+    Literal(Vec<u32>),
+    Text(String),
+    Nested,
+}
+
+#[derive(Drop)]
+pub enum Record {
+    BadShape,
+    BadNumber,
+    Row(Vec<Cell>, Vec<String>),
+}
+
+pub fn flat(line: &[u8]) -> bool
+    ensures { result ≡ specs.guard line.now false false false 0 }
+{
+    let mut string = false;
+    let mut escape = false;
+    let mut object = false;
+    let mut fields = 0usize;
+    for &b in line {
+        if escape {
+            escape = false;
+        } else if string && b == 92 {
+            escape = true;
+        } else if b == 34 {
+            string = !string;
+        } else if !string {
+            if b == 123 {
+                if object {
+                    return false;
+                }
+                object = true;
+            } else if b == 91 {
+                return false;
+            } else if b == 58 {
+                if fields >= 256 {
+                    return false;
+                }
+                fields += 1;
+            }
+        }
+    }
+    true
+}
+
+fn whole(bytes: &[u8]) -> bool
+    ensures { result ≡ specs.whole bytes.now }
+{
+    for &x in bytes {
+        if x == 46 || x == 69 || x == 101 {
+            return false;
+        }
+    }
+    true
+}
+
+fn acceptable(value: &Json) -> bool
+    ensures { result ≡ specs.acceptable value.now }
+{
+    match value {
+        Json::Number(number) => {
+            let text = number.as_str();
+            text.len() <= 128 && whole(text.as_bytes())
+        }
+        Json::Object(_) | Json::Array(_) => false,
+        _ => true,
+    }
+}
+
+fn valid(entries: &[(String, Json)]) -> bool
+    ensures { result ≡ specs.valid (members entries.now) }
+{
+    for (_, item) in entries {
+        if !acceptable(item) {
+            return false;
+        }
+    }
+    true
+}
+
+pub fn integer(text: &str) -> Vec<u32>
+    ensures { result ≡ specs.integer text.now }
+{
+    let mut out = Vec::new();
+    out.push(2);
+    let digits = if same(text, "-0") { "0" } else { text };
+    for &byte in digits.as_bytes() {
+        out.push(byte as u32);
+    }
+    out
+}
+
+fn cell(value: Option<&Json>) -> Cell
+    ensures { result ≡ specs.cell (find.seen value) }
+{
+    match value {
+        None => Cell::Absent,
+        Some(Json::String(s)) => Cell::Text(s.clone()),
+        Some(Json::Number(n)) => Cell::Literal(integer(n.as_str())),
+        Some(Json::Null) => Cell::Literal(vec![0]),
+        Some(Json::Bool(b)) => Cell::Literal(vec![1, if *b { 1 } else { 0 }]),
+        _ => Cell::Nested,
+    }
+}
+
+fn columns(event: &Json, views: &[View]) -> Vec<Cell>
+    ensures { result ≡ specs.columns event.now views.now }
+    ensures count { length result ≡ length views.now }
+{
+    let mut fields = Vec::new();
+    for view in views {
+        fields.push(cell(event.get(view.name.as_str())));
+    }
+    fields
+}
+
+fn reserved(key: &str) -> bool
+    ensures { result ≡ specs.reserved key.now }
+{
+    same(key, "__id") || same(key, "__file") || same(key, "__offset") || same(key, "__written")
+}
+
+fn words(entries: &[(String, Json)]) -> Vec<String>
+    ensures { result ≡ specs.words (members entries.now) }
+{
+    let mut texts = Vec::new();
+    for (name, value) in entries {
+        if !reserved(name.as_str()) {
+            if let Json::String(s) = value {
+                texts.push(s.clone());
+            }
+        }
+    }
+    texts
+}
+
+pub fn project(event: &Json, views: &[View], keywords: bool) -> Record
+    ensures { result ≡ specs.project event.now views.now keywords }
+{
+    let Json::Object(entries) = event else { return Record::BadShape; };
+    if !valid(entries) {
+        return Record::BadNumber;
+    }
+    let fields = columns(event, views);
+    let texts = if keywords { words(entries) } else { Vec::new() };
+    Record::Row(fields, texts)
+}
+
+fn same(left: &str, right: &str) -> bool
+    ensures { result ≡ specs.same left.now right.now }
+{
+    left.len() == right.len() && left.as_bytes().starts_with(right.as_bytes())
+}
