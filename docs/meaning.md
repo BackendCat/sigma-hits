@@ -303,6 +303,6 @@ differences. The checker here is evtx-sigma-checker 0.8.5.
 | Not in Chainsaw | 914 | Event 4688, for which its mapping has fewer names |
 | Not in Zircolite, nor Chainsaw | 89 | A cleared log. They take `Channel` for the log that says so, and give the rule for important logs instead |
 | Not in Zircolite, nor in the checker | 78 | `IntegrityLevel`, which 4688 has under another name |
-| Not in the checker | 22 | An identifier in small letters, which the rule has in capitals. There the opposite rule hits |
+| Not in the checker | 22 | The opposite rule hit. Changing case alone did not explain it. |
 | Only in Chainsaw | 46 | A rule for Linux on Windows events, and one for deleted keys on a key that was made |
 | Only in the checker | 16 | A filter on `Data`, which the checker doesn't see |
