@@ -67,7 +67,7 @@ literal also takes at most linear work in text length times expression size.
 | Each record increments the current count or marks overflow. Each end checks the count and resets it. A later good count cannot undo a failed check. | proof for the counter, given the calls for records and ends | [projection/src/lib.rt](../projection/src/lib.rt) `Parts` |
 | With `--windows`, a missing end, a count mismatch or an evtx error makes the report incomplete and sets status 2 or 3. No rule sees an end. | tests, including every byte cut of two joined runs | `seam`, [tests/sigmahq.py](../tests/sigmahq.py) |
 | The field limit is 1024 for Windows and 256 for other modes. | proof of the structural check against the given limit, tests of the limits chosen | [projection/src/lib.rt](../projection/src/lib.rt) `flat_with_limit`, `widths` |
-| A broken or very long line costs only itself. It is named, and the status is 2 or 3. | tests | `streams` |
+| Bad lines set status 2 or 3. Text names the first ten. `--json` names all. | tests | `streams` |
 | `--json` gives the record byte for byte. | tests | `streams` |
 
 ## Hostile files
