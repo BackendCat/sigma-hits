@@ -4,7 +4,7 @@ rattle_library(
     name = "document",
     visibility = ["//visibility:public"],
     deps = [
-        "//profile",
+        "//grammar",
         "@rattle//library/std",
     ],
 )

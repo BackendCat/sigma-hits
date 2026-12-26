@@ -8,11 +8,11 @@ ROOT = Path(__file__).resolve().parents[1]
 JOB = "proof-sigma2"
 TARGET = "@sigma//cli:sigma_check"
 FAULTS = [
-    ("comment", "profile/src/lib.rt", "gap && x == 35", "x == 35", "delimiter"),
+    ("comment", "grammar/src/lib.rt", "((x == 35) && (end < i))", "(x == 35)", "lex"),
     ("decoded name", "strict/src/lib.rt", "name.len() == key.len()", "name.len() != key.len()", "fresh"),
-    ("duplicate", "document/src/lib.rt", "if entry.key == key", "if entry.key != key", ""),
-    ("fold", "document/src/block.rt", "let fold = head.peek() == b'>'", "let fold = false", ""),
-    ("hex", "document/src/inline.rt", "value * 16 + digit", "value * 15 + digit", ""),
+    ("duplicate", "grammar/src/lib.rt", "k.len() == key.len()", "k.len() != key.len()", "seen"),
+    ("fold", "grammar/src/lib.rt", "fold && (0 < n)", "fold && (1 < n)", "folded"),
+    ("hex", "grammar/src/lib.rt", "acc * 16", "acc * 15", "digit"),
     ("ambiguous", "rules/src/atom.rt", '"yes" | "no"', '"yes" | "never"', ""),
     ("pair", "rules/src/text.rt", "'?' => tokens.push(ONE)", "'?' => star(&mut tokens)", ""),
     ("metadata", "cli/src/record.rt", '"__id"', '"__other"', ""),

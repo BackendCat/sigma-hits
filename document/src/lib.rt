@@ -1,8 +1,7 @@
 #![targets("x86_64-linux")]
 #![dialect(Rust)]
 
-mod inline;
-mod block;
+use grammar::{Answer, Event, Reason};
 
 pub type Parsed<T> = Result<T, Problem>;
 
@@ -20,10 +19,6 @@ pub struct Problem {
 impl At {
     pub fn error(self, reason: &str) -> Problem {
         Problem { at: self, reason: String::from(reason) }
-    }
-
-    fn advance(self, bytes: usize) -> At {
-        At { line: self.line, column: self.column + bytes }
     }
 }
 
@@ -61,30 +56,107 @@ impl Node {
     }
 }
 
-fn insert(entries: &mut Vec<Entry>, at: At, key: String, value: Node) -> Parsed<()> {
-    if key.is_empty() {
-        return Err(at.error("empty mapping key"));
+fn reason(e: Reason) -> &'static str {
+    match e {
+        Reason::Anchor => "YAML anchor",
+        Reason::Tag => "YAML tag",
+        Reason::Alias => "YAML alias",
+        Reason::Directive => "YAML directive",
+        Reason::Indicator => "unsupported YAML indicator",
+        Reason::Empty => "implicit empty value or empty document",
+        Reason::Escape => "bad YAML escape",
+        Reason::Unclosed => "unterminated quoted scalar",
+        Reason::Unicode => "invalid Unicode scalar",
+        Reason::Merge => "YAML merge key",
+        Reason::Duplicate => "duplicate key",
+        Reason::Many => "over 4096 mapping entries",
+        Reason::Depth => "YAML depth exceeds 32",
+        Reason::Indent => "unexpected indentation",
+        Reason::Colon => "expected a key and separated colon",
+        Reason::Extra => "trailing YAML content",
+        Reason::Separator => "missing separator",
+        Reason::Flow => "invalid flow collection",
+        Reason::Header => "invalid YAML header",
+        Reason::End => "content after document end",
+        Reason::Tab => "tab in indentation",
+        Reason::Control => "non-profile YAML character",
     }
-    if key == "<<" {
-        return Err(at.error("YAML merge key"));
-    }
-    if entries.len() >= 4096 {
-        return Err(at.error("over 4096 mapping entries"));
-    }
-    for entry in entries.as_slice() {
-        if entry.key == key {
-            return Err(at.error(&format!("duplicate key {key}")));
-        }
-    }
-    entries.push(Entry { at, key, value });
-    Ok(())
-}
-
-fn marker(line: &str, prefix: &str) -> bool {
-    line.starts_with(prefix) && (line.len() == prefix.len() ||
-        matches!(line.as_bytes()[prefix.len()], b' ' | b'\t'))
 }
 
 pub fn read(text: &str, start: usize) -> Parsed<Node> {
-    block::read(text, start)
+    let mut input = Vec::new();
+    for ch in text.chars() {
+        input.push(ch as u32);
+    }
+    match grammar::read(&input) {
+        Answer::Refused(line, column, e) =>
+            Err(At { line: start + line - 1, column }.error(reason(e))),
+        Answer::Document(mut events) => {
+            events.reverse();
+            let mut reader = Reader { events, start };
+            let root = reader.node(0)?;
+            if reader.events.is_empty() {
+                Ok(root)
+            } else {
+                Err(root.at.error("trailing document events"))
+            }
+        }
+    }
+}
+
+fn string(word: Vec<u32>, at: At) -> Parsed<String> {
+    let mut s = String::new();
+    for x in word {
+        s.push(char::from_u32(x).ok_or(at.error("invalid scalar"))?);
+    }
+    Ok(s)
+}
+
+struct Reader {
+    events: Vec<Event>,
+    start: usize,
+}
+
+impl Reader {
+    fn at(&self, line: usize, column: usize) -> At {
+        At { line: self.start + line - 1, column }
+    }
+
+    fn node(&mut self, depth: usize) -> Parsed<Node> {
+        let invalid = self.at(1, 1).error("invalid document events");
+        if depth > 32 {
+            return Err(invalid);
+        }
+        match self.events.pop() {
+            Some(Event::Leaf(l, c, plain, word)) => {
+                let at = self.at(l, c);
+                let value = string(word, at)?;
+                let kind = if plain { Kind::Plain(value) } else { Kind::Text(value) };
+                Ok(Node { at, kind })
+            }
+            Some(Event::Open(l, c, true)) => {
+                let mut entries = Vec::new();
+                while let Some(Event::Key(_, _, _)) = self.events.last() {
+                    let Some(Event::Key(line, col, w)) = self.events.pop() else { return Err(invalid); };
+                    let at = self.at(line, col);
+                    let key = string(w, at)?;
+                    let value = self.node(depth + 1)?;
+                    entries.push(Entry { at, key, value });
+                }
+                if !matches!(self.events.pop(), Some(Event::Close)) {
+                    return Err(invalid);
+                }
+                Ok(Node { at: self.at(l, c), kind: Kind::Map(entries) })
+            }
+            Some(Event::Open(l, c, false)) => {
+                let mut items = Vec::new();
+                while !matches!(self.events.last(), Some(Event::Close)) {
+                    items.push(self.node(depth + 1)?);
+                }
+                self.events.pop();
+                Ok(Node { at: self.at(l, c), kind: Kind::List(items) })
+            }
+            _ => Err(invalid),
+        }
+    }
 }
