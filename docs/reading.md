@@ -18,7 +18,7 @@ Rules are read as a part of [YAML 1.2](https://yaml.org/spec/1.2.2/), and what i
 - Quoted texts stay on one line.
 - At most 4 MiB for a file, 4,096 keys in a map, and 32 levels.
 
-**Ambiguous values are refused.** Readers of YAML don't agree on what `no`, `012`, `1e3`, `1.0` or `2026-12-26` is. Write it in quotes.
+**Quote ambiguous values** such as `no`, `012` or `1e3` in selections. Some metadata goes unchecked.
 
 ## Rules
 
