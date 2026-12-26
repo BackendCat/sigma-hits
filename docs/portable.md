@@ -31,7 +31,7 @@ curl -fLO "$url/$file" &&
     --source-ref refs/tags/v0.3.0 \
     --signer-workflow BackendCat/sigma-hits/.github/workflows/unproved.yml &&
   tar -xzf "$file" &&
-  cd "$name" &&
+  cd "./$name" &&
   ./sigma-hits --version
 ```
 
