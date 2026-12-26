@@ -80,6 +80,10 @@ class Meaning(unittest.TestCase):
         self.assertEqual(evaluate(rule, events + [{"FieldA": "something"}]), [True, True, False, False])
 
     def test_escaping(self):
+        self.assertEqual(evaluate(source("F: 'a?b'"), [{"F": "ab"}, {"F": "axxb"}]), [False, False])
+        for token in ["*", "?"]:
+            literal = "F: 'a" + chr(92) + token + "b'"
+            self.assertEqual(evaluate(source(literal), [{"F": "axb"}, {"F": "axxb"}]), [False, False])
         for body, text in [(r"'a\*b'", "a*b"), (r"'a\?b'", "a?b"), (r"'a\\*'", "a\\z"),
                            (r"'a\\\*'", "a\\*"), (r"'a\\\\'", "a\\\\"), (r"'a\b'", "a\\b"),
                            ("'a''b'", "a'b"), ("'a?b'", "a\nb"), ("'a?b'", "a\U0001f33bb")]:
