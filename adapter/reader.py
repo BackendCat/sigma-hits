@@ -19,6 +19,7 @@ tags fields falsepositives level scope taxonomy logsource detection regression_t
 simulation
 """.split())
 MODIFIERS = {"contains", "startswith", "endswith", "all", "windash", "exists", "cased"}
+TRANSFORMS = {"cidr", "fieldref", "base64", "base64offset", "wide", "utf16le"}
 POSITION = {"contains", "startswith", "endswith"}
 AMBIGUOUS = re.compile(
     r"(?i)(?:[-+]?(?:[0-9][0-9_]*(?::[0-9_]+)*(?:\.[0-9_]*)?(?:e[-+]?[0-9_]+)?"
@@ -158,7 +159,7 @@ def attribute(key, entry):
         raise Refusal(f"unsupported keyword modifier {key!r}")
     if name != name.strip() or any(ord(c) < 32 for c in name):
         raise Refusal(f"invalid field {name!r}")
-    if set(chain) & {"cidr", "fieldref", "base64", "base64offset", "wide", "utf16le"}:
+    if set(chain) & TRANSFORMS:
         items = entry if isinstance(entry, list) else [entry]
         return combine(Op.OR, (transformed(name, chain, atom(item)) for item in items))
     mods = set(chain)

@@ -7,7 +7,7 @@ from pathlib import Path
 import yaml
 
 from adapter.model import Projection, Refusal
-from adapter.reader import MODIFIERS, documents, read_rule
+from adapter.reader import MODIFIERS, TRANSFORMS, documents, read_rule
 
 
 def count(roots):
@@ -25,7 +25,7 @@ def count(roots):
                         if isinstance(part, dict) for key in part}
                 mods = {m for k in keys for m in k.split("|")[1:]}
                 totals["regex"] += "re" in mods
-                totals["supported_modifiers"] += mods <= MODIFIERS
+                totals["supported_modifiers"] += mods <= MODIFIERS | TRANSFORMS
                 try:
                     rule = read_rule(content, str(path))
                     projection.encode(rule.tree)

@@ -66,6 +66,23 @@ def cases(binary, folder):
     probe("record", field("F: x"),
           b'{"F":"x","\\u0046":"x"}\n{"F":"\\ud800"}\n{"F":{}}\n{"F":1e3}\n'
           b'{"F":"\xff"}\n{"F":' + b"9" * 129 + b'}\n' + xs, [7], range(1, 7))
+    boundary = {str(i): i for i in range(255)}
+    boundary["F"] = "{[\\\"x:y"
+    valid = json.dumps(boundary).encode()
+    boundary["extra"] = 1
+    probe("member limit", field("F|exists: true"),
+          valid + b"\n" + json.dumps(boundary).encode() + b"\n" + xs, [1, 3], [2])
+    probe("integer bound", field("F: " + "9" * 128),
+          b'{"F":' + b"9" * 128 + b'}\n{"F":' + b"9" * 129 + b'}\n', [1], [2])
+    probe("surrogates", field("F: x"),
+          b'{"F":"\\udc00"}\n{"\\ud800":"x"}\n{"F":"\\ud800a"}\n' + xs, [4], [1, 2, 3])
+    probe("ignored nested", field("F: x"), b'{"F":"x","Q":[]}\n{"F":"x","Q":{}}\n' + xs, [3], [1, 2])
+    probe("signed zero", field("F: -0"), b'{"F":0}\n{"F":-0}\n{"F":"-0"}\n', [1, 2])
+    for flags in ("re", "re|i", "re|m", "re|s", "re|i|m|s"):
+        probe(flags, field("F|" + flags + ": '^x$'"), xs, [], reason="re")
+    probe("expand", field("F|expand: '%placeholder%'"), xs, [], reason="expand")
+    probe("key escape", field(r'F: x, "\u0046": y'), xs, [], reason="duplicate")
+    probe("invalid escape", field(r'F: "\uD800"'), xs, [], reason="Unicode")
     probe("pair", field("F: '?'"), b'{"F":"\\ud800\\udc00"}\n{"F":"xy"}\n', [1])
     probe("fold case", field("F: 'ss'"), '{"F":"\u00df"}\n'.encode(), [])
     probe("dash", field("F|windash: '-x'"), b'{"F":"\\u2013X"}\n', [1])
