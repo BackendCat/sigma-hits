@@ -9,7 +9,7 @@ rattle_binary(
         "//projection",
         "//rules",
         "//strict",
-        "@matrix_client//third_party/coilson",
+        "//third_party/coilson",
         "@rattle//library/std",
     ],
 )

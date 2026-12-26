@@ -9,7 +9,7 @@ from Rattle.core.specs.Sequences.Search use starts_with, ends_with
 from Rattle.sigma.types use
     Value, Absent, Scalar, Text, Pattern, Literal, Prefix, Suffix, Substring, Wild,
     Probe, Presence, Is, Field, Words, Compare, Rule, Test, Both, Either, Negate,
-    Plan, Check, Conjoin, Disjoin
+    Plan, Check, Conjoin, Disjoin, Span, Never, Blank, Any
 
 -- Tokens above the Unicode range denote one character and any string.
 abbrev pub cell : ℕ → ℕ → Bool → Bool → Bool → Bool → Bool
@@ -147,3 +147,159 @@ every_answer (p ∷ ps) f w = omega (every_answer ps f w)
 pub every_hit : (rules : List Rule) (f : List Value) (w : List (List ℕ))
     → positions true 0 (answers (plans rules) f w) ≡ positions true 0 (meanings rules f w)
 every_hit rules f w = rw (every_rule rules f w) refl
+
+-- What a field held over many records, and which answers a rule can still give.
+
+abbrev pub span : List Span → ℕ → Span
+span spans k = get_or spans k Never
+
+abbrev pub holds : Span → Value → Bool
+holds Any _ = true
+holds _ Absent = true
+holds Blank (Text x) = eqb (length x) 0
+holds _ _ = false
+
+abbrev pub Within : List Span → List Value → Type 0
+Within spans fields = (k : ℕ) → holds (span spans k) (get_or fields k Absent) ≡ true
+
+abbrev pub unknown : Bool × Bool
+unknown = (true, true)
+
+abbrev pub refuted : Bool × Bool
+refuted = (false, true)
+
+abbrev pub present_in : Span → Bool × Bool
+present_in Never = refuted
+present_in Blank = unknown
+present_in Any = unknown
+
+abbrev pub scalar_in : Span → Bool × Bool
+scalar_in Never = refuted
+scalar_in Blank = refuted
+scalar_in Any = unknown
+
+abbrev pub field_in : Pattern → Span → Bool × Bool
+field_in p Never = refuted
+field_in p Blank = (matches p [], true)
+field_in p Any = unknown
+
+abbrev pub both_in : Span → Span → Bool × Bool
+both_in Never _ = refuted
+both_in Blank Never = refuted
+both_in Any Never = refuted
+both_in Blank Blank = unknown
+both_in Blank Any = unknown
+both_in Any Blank = unknown
+both_in Any Any = unknown
+
+abbrev pub guess : Probe → List Span → Bool × Bool
+guess (Presence k) spans = present_in (span spans k)
+guess (Is k p) spans = scalar_in (span spans k)
+guess (Field k p) spans = field_in p (span spans k)
+guess (Words p) spans = unknown
+guess (Compare i j partial) spans = both_in (span spans i) (span spans j)
+
+abbrev pub could : Plan → List Span → Bool × Bool
+could (Check p flip) s = cond flip ((guess p s).1, (guess p s).0) (guess p s)
+could (Conjoin a b) s = ((could a s).0 && (could b s).0, (could a s).1 || (could b s).1)
+could (Disjoin a b) s = ((could a s).0 || (could b s).0, (could a s).1 && (could b s).1)
+
+abbrev pub allows : Bool × Bool → Bool → Bool
+allows can true = can.0
+allows can false = can.1
+
+present_fits : (s : Span) (v : Value) → holds s v ≡ true → allows (present_in s) (present v) ≡ true
+present_fits Never Absent h = refl
+present_fits Never (Scalar x) h = grind h
+present_fits Never (Text x) h = grind h
+present_fits Blank (Scalar x) h = grind h
+present_fits Blank Absent h = refl
+present_fits Blank (Text x) h = refl
+present_fits Any Absent h = refl
+present_fits Any (Scalar x) h = refl
+present_fits Any (Text x) h = refl
+
+any_fits : (b : Bool) → allows unknown b ≡ true
+any_fits true = refl
+any_fits false = refl
+
+scalar_fits : (p : List ℕ) (s : Span) (v : Value) → holds s v ≡ true → allows (scalar_in s) (scalar p v) ≡ true
+scalar_fits p Never Absent h = refl
+scalar_fits p Never (Scalar x) h = grind h
+scalar_fits p Never (Text x) h = grind h
+scalar_fits p Blank (Scalar x) h = grind h
+scalar_fits p Blank Absent h = refl
+scalar_fits p Blank (Text x) h = refl
+scalar_fits p Any v h = any_fits (scalar p v)
+
+field_fits : (p : Pattern) (s : Span) (v : Value) → holds s v ≡ true → allows (field_in p s) (field p v) ≡ true
+field_fits p Never Absent h = refl
+field_fits p Never (Scalar x) h = grind h
+field_fits p Never (Text x) h = grind h
+field_fits p Blank (Scalar x) h = grind h
+field_fits p Blank (Text (x ∷ xs)) h = grind h
+field_fits p Blank Absent h = refl
+field_fits p Blank (Text []) h = itself (matches p [])
+  where
+    itself : (b : Bool) → allows (b, true) b ≡ true
+    itself true = refl
+    itself false = refl
+field_fits p Any v h = any_fits (field p v)
+
+gone : (s : Span) (v : Value) → s ≡ Never → holds s v ≡ true → v ≡ Absent
+gone Never Absent e h = refl
+gone Never (Scalar x) e h = grind h
+gone Never (Text x) e h = grind h
+gone Blank v e h = grind e
+gone Any v e h = grind e
+
+second_gone : (partial : Bool) (v : Value) → compare partial v Absent ≡ false
+second_gone partial Absent = refl
+second_gone partial (Scalar x) = refl
+second_gone partial (Text x) = refl
+
+both_fits : (partial : Bool) (s t : Span) (v w : Value) → holds s v ≡ true → holds t w ≡ true
+    → allows (both_in s t) (compare partial v w) ≡ true
+both_fits partial Never t v w h k = rw (gone Never v refl h) refl
+both_fits partial Blank Never v w h k = rw (gone Never w refl k, second_gone partial v) refl
+both_fits partial Any Never v w h k = rw (gone Never w refl k, second_gone partial v) refl
+both_fits partial Blank Blank v w h k = any_fits (compare partial v w)
+both_fits partial Blank Any v w h k = any_fits (compare partial v w)
+both_fits partial Any Blank v w h k = any_fits (compare partial v w)
+both_fits partial Any Any v w h k = any_fits (compare partial v w)
+
+probe_fits : (p : Probe) (s : List Span) (f : List Value) (w : List (List ℕ)) → Within s f
+    → allows (guess p s) (probe p f w) ≡ true
+probe_fits (Presence k) s f w h = present_fits (span s k) (get_or f k Absent) (h k)
+probe_fits (Is k p) s f w h = scalar_fits p (span s k) (get_or f k Absent) (h k)
+probe_fits (Field k p) s f w h = field_fits p (span s k) (get_or f k Absent) (h k)
+probe_fits (Words p) s f w h = any_fits (keyword p w)
+probe_fits (Compare i j partial) s f w h =
+    both_fits partial (span s i) (span s j) (get_or f i Absent) (get_or f j Absent) (h i) (h j)
+
+flipped : (can : Bool × Bool) (b flip : Bool) → allows can b ≡ true
+    → allows (cond flip (can.1, can.0) can) (invert flip b) ≡ true
+flipped can true true h = h
+flipped can false true h = h
+flipped can true false h = h
+flipped can false false h = h
+
+joined : (c d : Bool × Bool) (a b : Bool) → allows c a ≡ true → allows d b ≡ true
+    → allows (c.0 && d.0, c.1 || d.1) (a && b) ≡ true
+joined c d true true h k = grind (h, k)
+joined c d true false h k = grind (h, k)
+joined c d false b h k = grind (h, k)
+
+parted : (c d : Bool × Bool) (a b : Bool) → allows c a ≡ true → allows d b ≡ true
+    → allows (c.0 || d.0, c.1 && d.1) (a || b) ≡ true
+parted c d true b h k = grind (h, k)
+parted c d false true h k = grind (h, k)
+parted c d false false h k = grind (h, k)
+
+pub could_is_sound : (p : Plan) (s : List Span) (f : List Value) (w : List (List ℕ)) → Within s f
+    → allows (could p s) (run p f w) ≡ true
+could_is_sound (Check p flip) s f w h = flipped (guess p s) (probe p f w) flip (probe_fits p s f w h)
+could_is_sound (Conjoin a b) s f w h =
+    joined (could a s) (could b s) (run a f w) (run b f w) (could_is_sound a s f w h) (could_is_sound b s f w h)
+could_is_sound (Disjoin a b) s f w h =
+    parted (could a s) (could b s) (run a f w) (run b f w) (could_is_sound a s f w h) (could_is_sound b s f w h)

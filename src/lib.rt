@@ -139,6 +139,77 @@ pub fn judge(plans: &[Plan], fields: &[Value], words: &[Vec<u32>]) -> Vec<bool>
     answers
 }
 
+/// What a field held over many records.
+#[derive(Clone, Copy)]
+pub enum Span {
+    /// No record had it.
+    Never,
+    /// Where a record had it, it was the empty text.
+    Blank,
+    Any,
+}
+
+/// Whether a rule can be true, and whether it can be false, on a record whose fields are as `spans` says.
+/// A field that is not blank may hold anything here, so this can say "it can" of a rule that never will.
+pub fn could(plan: &Plan, spans: &[Span]) -> (bool, bool)
+    ensures { result ≡ specs.could plan.now spans.now }
+    ensures sound {
+        (fields : List types.Value) (words : List (List ℕ)) → specs.Within spans.now fields →
+        specs.allows result (specs.run plan.now fields words) ≡ true
+    }
+{
+    match plan {
+        Plan::Check(test, flip) => {
+            let (yes, no) = guess(test, spans);
+            if *flip { (no, yes) } else { (yes, no) }
+        }
+        Plan::Conjoin(a, b) => {
+            let left = could(a, spans);
+            let right = could(b, spans);
+            (left.0 && right.0, left.1 || right.1)
+        }
+        Plan::Disjoin(a, b) => {
+            let left = could(a, spans);
+            let right = could(b, spans);
+            (left.0 || right.0, left.1 && right.1)
+        }
+    }
+}
+
+fn guess(test: &Probe, spans: &[Span]) -> (bool, bool)
+    ensures { result ≡ specs.guess test.now spans.now }
+{
+    match test {
+        Probe::Presence(k) => match span(spans, *k) {
+            Span::Never => (false, true),
+            Span::Blank | Span::Any => (true, true),
+        },
+        Probe::Is(k, _) => match span(spans, *k) {
+            Span::Never | Span::Blank => (false, true),
+            Span::Any => (true, true),
+        },
+        Probe::Field(k, pattern) => match span(spans, *k) {
+            Span::Never => (false, true),
+            Span::Blank => (matches_text(pattern, &[]), true),
+            Span::Any => (true, true),
+        },
+        Probe::Words(_) => (true, true),
+        Probe::Compare(i, j, _) => match (span(spans, *i), span(spans, *j)) {
+            (Span::Never, _) | (_, Span::Never) => (false, true),
+            _ => (true, true),
+        },
+    }
+}
+
+fn span(spans: &[Span], k: usize) -> Span
+    ensures { result ≡ specs.span spans.now k }
+{
+    if k < spans.len() {
+        return spans[k];
+    }
+    Span::Never
+}
+
 pub fn check(plans: &[Plan], fields: &[Value], words: &[Vec<u32>]) -> (usize, Vec<usize>)
     ensures count { result.0 ≡ length plans.now }
     ensures hits { result.1 ≡ positions true 0 (specs.answers plans.now fields.now words.now) }
@@ -276,30 +347,13 @@ fn ordered_negation() {
     assert_eq!(hits[0], 0);
 }
 
-pub fn partition(flags: &[bool]) -> (Vec<usize>, Vec<usize>)
-    ensures accepted { result.0 ≡ positions true 0 flags.now }
-    ensures refused { result.1 ≡ positions false 0 flags.now }
-    ensures count { length result.0 + length result.1 ≡ length flags.now }
-{
-    let mut accepted = Vec::new();
-    let mut refused = Vec::new();
-    let mut index = 0;
-    for &flag in flags {
-        if flag {
-            accepted.push(index);
-        } else {
-            refused.push(index);
-        }
-        index += 1;
-    }
-    (accepted, refused)
-}
-
 #[test]
-fn repeated_occurrences() {
-    let (yes, no) = partition(&[true, false, false, true]);
-    assert_eq!(yes[0], 0);
-    assert_eq!(yes[1], 3);
-    assert_eq!(no[0], 1);
-    assert_eq!(no[1], 2);
+fn a_field_that_was_never_there() {
+    let text = || Probe::Field(0, Pattern::Suffix(vec![97]));
+    let hit = compile(Rule::Test(text()), false);
+    let miss = compile(Rule::Negate(Box::new(Rule::Test(text()))), false);
+    assert_eq!(could(&hit, &[Span::Never]), (false, true));
+    assert_eq!(could(&hit, &[Span::Blank]), (false, true));
+    assert_eq!(could(&hit, &[Span::Any]), (true, true));
+    assert_eq!(could(&miss, &[Span::Never]), (true, false));
 }

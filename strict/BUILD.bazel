@@ -4,7 +4,7 @@ rattle_library(
     name = "strict",
     visibility = ["//visibility:public"],
     deps = [
-        "@matrix_client//third_party/coilson",
+        "//third_party/coilson",
         "@rattle//library/std",
     ],
 )
