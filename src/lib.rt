@@ -204,3 +204,28 @@ fn matches_text(pattern: &Pattern, text: &[u32]) -> bool
         Pattern::Wild(p) => wildcard(p, text),
     }
 }
+
+#[test]
+fn star_and_one() {
+    assert!(wildcard(&[97, 1114113, 1114112], &[97, 98]));
+    assert!(wildcard(&[97, 1114113, 1114112], &[97, 99, 98]));
+    assert!(!wildcard(&[97, 1114113, 1114112], &[97]));
+    assert!(wildcard(&[1114113], &[]));
+    assert!(!wildcard(&[1114112], &[]));
+}
+
+#[test]
+fn ordered_negation() {
+    let exists = Rule::Test(Probe::Presence(0));
+    let absent = Rule::Test(Probe::Presence(1));
+    let both = Rule::Both(Box::new(exists), Box::new(absent));
+    let plans = [
+        compile(Rule::Negate(Box::new(both)), false),
+        compile(Rule::Test(Probe::Presence(1)), false),
+    ];
+    let fields = [Value::Text(Vec::new())];
+    let decisions = judge(&plans, &fields, &[]);
+    assert_eq!(decisions.len(), 2);
+    assert!(decisions[0]);
+    assert!(!decisions[1]);
+}

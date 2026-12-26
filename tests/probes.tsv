@@ -1,0 +1,53 @@
+F: Abc	{"F":"abc"}
+F: 'a?c'	{"F":"aBc"}
+F: a*c	{"F":"ac"}
+F: 'a\*b'	{"F":"a*b"}
+F: 'a\?b'	{"F":"a?b"}
+F: 'a\\*'	{"F":"a\\z"}
+F: 'a\\b'	{"F":"a\\b"}
+F: [Cat, Dog]	{"F":"dog"}
+F: Cat, G: Dog	{"F":"Cat"}
+F: null	{}
+F: null	{"F":null}
+F: ''	{"F":""}
+F: ''	{}
+F|exists: true	{"F":null}
+F|contains|all: [a, b]	{"F":"ba"}
+F|contains: 'a?b'	{"F":"zaQbz"}
+F|contains: 'a%b'	{"F":"zaQbz"}
+F|re: '^a'	{"F":"A"}
+F|cidr: '10.1.0.0/16'	{"F":"10.1.2.3"}
+F|windash: '-k'	{"F":"/k"}
+F|base64offset|contains: 'abc'	{"F":"YWJj"}
+F: 42	{"F":"42"}
+F: '42'	{"F":42}
+F: 42	{"F":"042"}
+F: 'A'	{"f":"A"}
+F: 'cat'	{}
+F|cased: 'Cat'	{"F":"cat"}
+[cat]	{"F":"bobcat"}
+[{F: cat}, {G: dog}]	{"G":"dog"}
+F: cat	{"F":"cat"}	1 of selection*
+F: cat	{}	not selection
+F: '*'	{"F":""}
+F|startswith: 'A'	{"F":"abc"}
+F|endswith: 'Z'	{"F":"xyz"}
+F: A*Z	{"F":"abz"}
+F: 'A?Z'	{"F":"abz"}
+F: A_B	{"F":"axb"}
+F|contains: 'a*b'	{"F":"axby"}
+F: '*b*'	{"F":"ABC"}
+F|all: [a,b]	{"F":"a"}
+F: 'a.b'	{"F":"axb"}
+F: 'ab'	{"F":"AB"}	1 of selection*
+F: 'a'	{"F":"a"}	all of selection*
+F: 'a'	{"F":"A"}	not selection
+F|exists: false	{"F":null}
+F|contains|all: [a, b]	{"F":"a"}
+F|windash: '-k'	{"F":"/K"}
+F: 'a\*b'	{"F":"axxb"}
+F: 'a\?b'	{"F":"axb"}
+F: [1, 2]	{"F":2}
+F|contains: 'a\*b'	{"F":"za*bz"}
+F|endswith: 'a\?b'	{"F":"za?b"}
+F: abc, G: b	{"F":"Abc","G":"B"}
