@@ -19,7 +19,8 @@ simulation
 MODIFIERS = {"contains", "startswith", "endswith", "all", "windash", "exists", "cased"}
 POSITION = {"contains", "startswith", "endswith"}
 AMBIGUOUS = re.compile(
-    r"(?i)(?:[-+]?(?:[0-9][0-9_]*(?:[.:eE].*)?|0[xob].*|\.[0-9]+.*|\.inf|\.nan)"
+    r"(?i)(?:[-+]?(?:[0-9][0-9_]*(?::[0-9_]+)*(?:\.[0-9_]*)?(?:e[-+]?[0-9_]+)?"
+    r"|0x[0-9a-f_]+|0[ob][0-9_]+|\.[0-9_]+(?:e[-+]?[0-9_]+)?|\.inf|\.nan)"
     r"|y|n|yes|no|on|off|~|null|true|false|[0-9]{4}-[0-9]{1,2}-[0-9]{1,2}.*)"
 )
 INTEGER = re.compile(r"-?(?:0|[1-9][0-9]*)")
@@ -35,6 +36,7 @@ class Rule:
 
 
 def documents(content):
+    content = content.removeprefix(b"\xef\xbb\xbf").replace(b"\r\n", b"\n").replace(b"\r", b"\n")
     start = 0
     for match in DOCUMENT.finditer(content):
         prefix = content[start:match.start()]
@@ -145,7 +147,13 @@ def keyword(part):
 
 def attribute(key, entry):
     name, *chain = key.split("|")
-    if not name or name != name.strip() or any(ord(c) < 32 for c in name):
+    if key == "|all":
+        if not isinstance(entry, list) or len(entry) < 2:
+            raise Refusal("keyword |all requires at least two keywords")
+        return combine(Op.AND, (keyword(part) for part in entry))
+    if not name:
+        raise Refusal(f"unsupported keyword modifier {key!r}")
+    if name != name.strip() or any(ord(c) < 32 for c in name):
         raise Refusal(f"invalid field {name!r}")
     mods = set(chain)
     unknown = [m for m in chain if m not in MODIFIERS]

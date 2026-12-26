@@ -17,13 +17,16 @@ channel filtering or type conversion happens during matching.
    Endswith adds one at the start. Add them after reading escapes.
 4. A field list needs any item. With all, require every item on the same
    field. A map needs every entry. A list of maps needs any map. A keyword
-   list needs any pattern anywhere in any single text value. Never join
+   list needs any pattern anywhere in any single text value. In a keyword
+   map with the key '|all', each keyword must occur in some text value.
+   Different keywords can match different values. Never join
    values or search field names. Exclude the EVTX provenance fields
    __file, __offset, __id and __written from keyword search.
 5. Evaluate the named selections. In a condition, parentheses group,
    1 of takes any matching name, all of takes every matching name. Match
    the full identifier with case preserved and star as the wildcard.
-   Them ranges over names outside the underscore namespace. Empty expansion
+   Both them and wildcard expansions skip names beginning with an
+   underscore. An explicit name can still refer to one. Empty expansion
    is an error. Then apply not, and, or, in that order. A list of conditions
    requires any condition. A true result is one hit, even with several
    matching branches. Negating a failed value test on a missing key is true.

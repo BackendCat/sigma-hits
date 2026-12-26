@@ -10,8 +10,9 @@ TOKEN = re.compile(r"[A-Za-z0-9_*]+|[()]|\S")
 
 
 def identifiers(pattern, names):
+    visible = [name for name in names if not name.startswith("_")]
     if pattern == "them":
-        return [name for name in names if not name.startswith("_")]
+        return visible
     if "*" not in pattern:
         raise Refusal(f"expected a name pattern, got {pattern!r}")
     pieces = pattern.split("*")
@@ -28,7 +29,7 @@ def identifiers(pattern, names):
             pos = index + len(literal)
         return pos <= end
 
-    return [name for name in names if fits(name)]
+    return [name for name in visible if fits(name)]
 
 
 class Condition:

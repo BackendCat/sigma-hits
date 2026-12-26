@@ -107,6 +107,9 @@ class Meaning(unittest.TestCase):
 
     def test_profile(self):
         cases = [
+            ("'|all': [cat, dog]", [{"F": "cats"}, {"F": "Cat", "G": "dog"}, {"G": "dogcat"}],
+             [False, True, True]),
+            ("F: 127.0.0.1", [{"F": "127.0.0.1"}], [True]),
             ("F: 'Foo'", [{"F": "fOo"}, {"f": "Foo"}], [True, False]),
             ("F|cased: 'Foo'", [{"F": "foo"}, {"F": "Foo"}], [False, True]),
             ("F|exists: true", [{}, {"F": None}, {"F": ""}], [False, True, True]),
@@ -135,6 +138,7 @@ class Meaning(unittest.TestCase):
   condition: """
         events = [{"A": 1, "C": 3}, {"B": 2}, {"D": 4}, {"A": 1, "B": 2, "C": 3}]
         for condition, want in [("a or b and not c", [1,1,0,1]), ("(a or b) and not c", [0,1,0,0]),
+                                ("1 of *", [1,1,0,1]), ("_hidden", [0,0,1,0]),
                                 ("1 of them", [1,1,0,1]), ("all of them", [0,0,0,1]),
                                 ("not (a and (b or c))", [0,1,1,0]), ("[a, b]", [1,1,0,1])]:
             with self.subTest(condition=condition):
@@ -142,7 +146,9 @@ class Meaning(unittest.TestCase):
 
     def test_refusal(self):
         for body in ("F|re: '^a'", "F|unknown: 2", "F|all: [a]", "F: [null, x]", "F: x, F: z",
-                     "F: 01", "F: &v a, G: *v", "F: !!str 42", "F|contains: 4", "F: []",
+                     "F: 01", "F: 0xA1", "F: 1e-9", "F: 12:25",
+                     "'|all': [cat]", "'|new': [cat, dog]",
+                     "F: &v a, G: *v", "F: !!str 42", "F|contains: 4", "F: []",
                      "F|startswith|contains: x", "F: 1.2", "F|exists: 'true'", "F: {a: b}"):
             with self.subTest(body=body), self.assertRaises(Refusal):
                 read_rule(source(body).encode(), "bad")
@@ -197,6 +203,34 @@ class Command(unittest.TestCase):
         self.assertEqual([x["occurrence"] for x in hits], [3])
         self.assertEqual(errors[-1]["inputs"], 3)
         self.assertEqual(errors[-1]["record_errors"], 1)
+
+    def test_all_refused(self):
+        status, hits, errors = self.run_check(source("F|re: 're'"), b'{"F":"re"}\n')
+        self.assertEqual((status, hits), (1, []))
+        self.assertEqual(errors[-1]["records"], 1)
+        self.assertEqual(errors[-1]["comparisons"], 0)
+        self.assertIn("re", errors[0]["reason"])
+
+    def test_document_boundaries(self):
+        rules = "\ufeff---\r" + (source("F: 1") + "---\n" + source("F: 2")).replace("\n", "\r")
+        status, hits, errors = self.run_check(rules, b'{"F":2}')
+        self.assertEqual((status, errors[-1]["accepted"]), (0, 2))
+        self.assertEqual(hits[0]["occurrence"], 2)
+
+    def test_inputs(self):
+        with tempfile.TemporaryDirectory(dir=os.environ.get("TMPDIR")) as directory:
+            path = Path(directory)
+            (path / "empty").mkdir()
+            (path / "rules.txt").write_text(source("F: 1").replace("title:", "id: repeated\ntitle:"))
+            (path / "link").symlink_to(path)
+            run = subprocess.run([ROOT / "sigma-check", directory, path / "missing", path / "rules.txt"],
+                                 input=b'{"F":1}', capture_output=True, timeout=15)
+        self.assertEqual(run.returncode, 1)
+        errors = [json.loads(raw) for raw in run.stderr.splitlines()]
+        self.assertEqual([e["occurrence"] for e in errors[:-1]], [1, 2, 4])
+        hits = [json.loads(raw) for raw in run.stdout.splitlines()]
+        self.assertEqual([h["id"] for h in hits], ["repeated"] * 2)
+        self.assertEqual([h["occurrence"] for h in hits], [3, 5])
 
     def test_evtx(self):
         record = dict(EventID=7, EventRecordID="45", __id="1", __offset="4608", __file="toy.evtx")
