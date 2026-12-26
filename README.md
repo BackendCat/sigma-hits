@@ -1,10 +1,10 @@
 # sigma-hits
 
-Runs [Sigma](https://sigmahq.io) rules over Windows event logs on Linux.<br>
+Runs [Sigma](https://sigmahq.io) rules over Windows event logs on Linux or macOS.<br>
 **Shows which rules could run, so "no hits" doesn't mean "clean".**
 
 [![proved build](https://github.com/BackendCat/sigma-hits/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/sigma-hits/actions/workflows/proved.yml)
-[![platform: x86-64 Linux](https://img.shields.io/badge/platform-x86--64%20Linux-e9a93c)](#install)
+[![Linux and macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-e9a93c)](#install)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
 Use [evtx](https://github.com/BackendCat/evtx) with [SigmaHQ's rules](https://github.com/SigmaHQ/sigma) or your own. New to event logs? Start with [Hayabusa](#compared-to), which finds more.
@@ -41,6 +41,12 @@ Rules: 2426
 With `--windows`, each `evtx --flat` run must [end with its count and status](docs/json.md#windows-input). You can join complete runs. A missing end, wrong count or evtx error puts a warning first. You still see hits from the events received.
 
 ## Install
+
+The proved build is for x86-64 Linux with AVX2.
+[Mac, ARM Linux and older PCs](docs/portable.md) have optional `-unproved` downloads.
+Unproved means this build lacks Rattle's compiler proof.
+
+### Proved build
 
 For x86-64 Linux. In an empty folder, this gives the answer above:
 
