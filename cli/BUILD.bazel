@@ -1,0 +1,14 @@
+load("@rattle//bazel:rules.bzl", "rattle_binary")
+
+rattle_binary(
+    name = "sigma_check",
+    o3 = True,
+    deps = [
+        "//:sigma",
+        "//document",
+        "//rules",
+        "//strict",
+        "@matrix_client//third_party/coilson",
+        "@rattle//library/std",
+    ],
+)

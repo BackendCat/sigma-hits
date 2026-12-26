@@ -1,0 +1,181 @@
+use super::{LIMIT, quote};
+use document::{At, Node, Problem};
+use rules::View;
+use sigma::Plan;
+use std::fs;
+use std::io::Read;
+
+pub struct Label {
+    pub fields: String,
+    pub slots: Vec<usize>,
+    pub keywords: bool,
+}
+
+pub struct Book {
+    pub views: Vec<View>,
+    pub plans: Vec<Plan>,
+    pub labels: Vec<Label>,
+    pub errors: Vec<String>,
+    pub decisions: Vec<bool>,
+    pub keywords: bool,
+}
+
+impl Book {
+    pub fn new() -> Self {
+        Book {
+            views: Vec::new(), plans: Vec::new(), labels: Vec::new(),
+            errors: Vec::new(), decisions: Vec::new(), keywords: false,
+        }
+    }
+
+    pub fn load(&mut self, path: &str, depth: usize) {
+        if let Err(reason) = self.visit(path, depth) {
+            self.refuse(path, At { line: 1, column: 1 }.error(reason), "");
+        }
+    }
+
+    fn visit(&mut self, path: &str, depth: usize) -> Result<(), &'static str> {
+        let meta = fs::symlink_metadata(path).map_err(|_| "missing or unreadable path")?;
+        if meta.is_symlink() {
+            return Err("symbolic link");
+        }
+        if meta.is_dir() {
+            if depth >= 128 {
+                return Err("directory depth exceeds 128");
+            }
+            let mut paths = Vec::new();
+            for entry in fs::read_dir(path).map_err(|_| "unreadable directory")? {
+                let child = entry.map_err(|_| "directory entry error")?.path();
+                paths.push(String::from(child.as_path().to_str().ok_or("non-UTF-8 path")?));
+            }
+            if paths.is_empty() {
+                return Err("empty directory");
+            }
+            paths.sort();
+            for child in paths {
+                self.load(&child, depth + 1);
+            }
+            return Ok(());
+        }
+        if !meta.is_file() {
+            return Err("non-regular file");
+        }
+        let mut file = fs::File::open(path).map_err(|_| "cannot open rule file")?;
+        let mut bytes = Vec::new();
+        let mut chunk = [0u8; 8192];
+        loop {
+            let n = file.read(&mut chunk).map_err(|_| "rule file read error")?;
+            if n == 0 {
+                break;
+            }
+            if bytes.len() + n > LIMIT {
+                return Err("rule file exceeds 4 MiB");
+            }
+            bytes.extend_from_slice(&chunk[..n]);
+        }
+        self.documents(path, &bytes);
+        Ok(())
+    }
+
+    fn documents(&mut self, path: &str, bytes: &[u8]) {
+        let mut content = Vec::new();
+        let mut cr = false;
+        for &b in bytes.strip_prefix(&[239, 187, 191]).unwrap_or(bytes) {
+            if !cr || b != 10 {
+                content.push(if b == 13 { 10 } else { b });
+            }
+            cr = b == 13;
+        }
+
+        let mut start = 0;
+        let mut line = 1;
+        let mut number = 1;
+        let mut offset = 0;
+        let mut current = 1;
+        let mut body = false;
+        for raw in content.split(|&b| b == 10) {
+            if raw.starts_with(b"---") && (raw.len() == 3 || matches!(raw[3], 9 | 32)) && body {
+                self.document(&format!("{path}#{number}"), &content[start..offset], line);
+                start = offset;
+                line = current;
+                number += 1;
+                body = false;
+            }
+            for &b in raw {
+                if b != 32 && b != 9 {
+                    if b != 35 && b != 37 {
+                        body = true;
+                    }
+                    break;
+                }
+            }
+            offset += raw.len() + 1;
+            current += 1;
+        }
+        self.document(&format!("{path}#{number}"), &content[start..], line);
+    }
+
+    fn document(&mut self, source: &str, bytes: &[u8], line: usize) {
+        let text = match std::str::from_utf8(bytes) {
+            Ok(s) => s,
+            Err(e) => {
+                let mut at = At { line, column: 1 };
+                for &b in &bytes[..e.valid_up_to()] {
+                    if b == 10 {
+                        at.line += 1;
+                        at.column = 1;
+                    } else {
+                        at.column += 1;
+                    }
+                }
+                self.refuse(source, at.error("invalid rule UTF-8"), "");
+                return;
+            }
+        };
+        let node = match document::read(text, line) {
+            Ok(node) => node,
+            Err(e) => {
+                self.refuse(source, e, "");
+                return;
+            }
+        };
+        match rules::accept(&node, source, &mut self.views) {
+            Err(e) => self.refuse(source, e, &metadata(&node)),
+            Ok(rule) => {
+                self.decisions.push(true);
+                self.keywords = self.keywords || rule.keywords;
+                let fields = format!(
+                    "\"source\":{},\"occurrence\":{},\"id\":{},\"title\":{},\"author\":{}",
+                    quote(source), self.decisions.len(), quote(&rule.id),
+                    quote(&rule.title), quote(&rule.author)
+                );
+                self.labels.push(Label { fields, slots: rule.slots, keywords: rule.keywords });
+                self.plans.push(rule.plan);
+            }
+        }
+    }
+
+    fn refuse(&mut self, source: &str, problem: Problem, meta: &str) {
+        self.decisions.push(false);
+        self.errors.push(format!(
+            "{{\"kind\":\"refused\",\"source\":{},\"occurrence\":{}{},\"line\":{},\"column\":{},\"reason\":{}}}\n",
+            quote(source), self.decisions.len(), meta, problem.at.line, problem.at.column,
+            quote(&problem.reason)
+        ));
+    }
+}
+
+fn metadata(node: &Node) -> String {
+    let mut fields = String::new();
+    if let Ok(entries) = node.map() {
+        for entry in entries {
+            let name = entry.key.as_str();
+            if matches!(name, "id" | "title" | "author") {
+                if let Ok(value) = entry.value.text() {
+                    fields.push_str(&format!(",\"{name}\":{}", quote(value)));
+                }
+            }
+        }
+    }
+    fields
+}

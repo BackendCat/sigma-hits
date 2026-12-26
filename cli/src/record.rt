@@ -1,0 +1,82 @@
+use coilson::Json;
+use rules::{integer, symbols};
+use sigma::Value;
+use super::book::Book;
+
+pub struct Record {
+    pub fields: Vec<Value>,
+    pub words: Vec<Vec<u32>>,
+}
+
+pub fn project(line: &[u8], book: &Book) -> Result<Record, &'static str> {
+    flat(line)?;
+    let event = strict::strict(line).ok_or("invalid JSON, Unicode or duplicate JSON key")?;
+    let Json::Object(entries) = &event else { return Err("expected JSON object"); };
+    let mut words = Vec::new();
+    for (key, value) in entries {
+        match value {
+            Json::Number(number) => {
+                let text = number.as_str();
+                if text.len() > 128 || text.contains('.') || text.contains('e') || text.contains('E') {
+                    return Err("expected integer of at most 128 characters");
+                }
+            }
+            Json::String(text) => {
+                if book.keywords && !matches!(key.as_str(), "__file" | "__offset" | "__id" | "__written") {
+                    words.push(symbols(text, false, false));
+                }
+            }
+            Json::Bool(_) | Json::Null => {}
+            Json::Object(_) | Json::Array(_) => return Err("nested JSON value"),
+        }
+    }
+
+    let mut fields = Vec::with_capacity(book.views.len());
+    for view in &book.views {
+        let cell = match event.get(&view.name) {
+            None => Value::Absent,
+            Some(Json::String(s)) => Value::Text(symbols(s, view.cased, view.windash)),
+            Some(Json::Number(n)) => Value::Scalar(integer(n.as_str())),
+            Some(Json::Null) => Value::Scalar(vec![0]),
+            Some(Json::Bool(b)) => Value::Scalar(vec![1, if *b { 1 } else { 0 }]),
+            _ => return Err("nested JSON value"),
+        };
+        fields.push(cell);
+    }
+    Ok(Record { fields, words })
+}
+
+// Bound work before the pairwise decoded-name comparison in strict.
+fn flat(line: &[u8]) -> Result<(), &'static str> {
+    let mut string = false;
+    let mut escape = false;
+    let mut object = false;
+    let mut fields = 0;
+    for &b in line {
+        if escape {
+            escape = false;
+        } else if string && b == 92 {
+            escape = true;
+        } else if b == 34 {
+            string = !string;
+        } else if !string {
+            match b {
+                b'{' => {
+                    if object {
+                        return Err("nested JSON object");
+                    }
+                    object = true;
+                }
+                b'[' => return Err("JSON array"),
+                b':' => {
+                    fields += 1;
+                    if fields > 256 {
+                        return Err("over 256 JSON fields");
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(())
+}
