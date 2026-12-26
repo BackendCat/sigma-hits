@@ -113,7 +113,10 @@ fn ask(event: &Json, group: &mut Group, hits: &mut Vec<usize>) -> Result<(), &'s
             }
             Cell::Literal(v) => {
                 group.spans[slot] = Span::Any;
-                Value::Scalar(v)
+                match spelling(&v) {
+                    Some(text) if group.views[slot].spelled => Value::Text(text),
+                    _ => Value::Scalar(v),
+                }
             }
             Cell::Nested => return Err("nested JSON value"),
         };
@@ -132,4 +135,13 @@ fn ask(event: &Json, group: &mut Group, hits: &mut Vec<usize>) -> Result<(), &'s
         hits.push(group.rules[index]);
     }
     Ok(())
+}
+
+/// A number or truth value as JSON writes it. A null has no text.
+fn spelling(value: &[u32]) -> Option<Vec<u32>> {
+    match value {
+        [1, truth] => Some(symbols(if *truth == 1 { "true" } else { "false" }, true, false)),
+        [2, digits @ ..] => Some(digits.to_vec()),
+        _ => None,
+    }
 }

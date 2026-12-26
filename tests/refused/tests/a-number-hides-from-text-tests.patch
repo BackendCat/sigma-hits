@@ -1,0 +1,11 @@
+--- a/cli/src/record.rt
++++ b/cli/src/record.rt
+@@ -114,7 +114,7 @@ fn ask(event: &Json, group: &mut Group, hits: &mut Vec<usize>) -> Result<(), &'s
+             Cell::Literal(v) => {
+                 group.spans[slot] = Span::Any;
+                 match spelling(&v) {
+-                    Some(text) if group.views[slot].spelled => Value::Text(text),
++                    Some(text) if false && group.views[slot].spelled => Value::Text(text),
+                     _ => Value::Scalar(v),
+                 }
+             }

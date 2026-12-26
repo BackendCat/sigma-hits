@@ -1,8 +1,8 @@
 --- a/rules/src/lib.rt
 +++ b/rules/src/lib.rt
-@@ -346,7 +346,7 @@
-             let probe = match resolve(item)? {
-                 Atom::Text(s) => {
+@@ -419,7 +419,7 @@ impl<'a> Scope<'a> {
+                     let value = mods.is_empty() && (atom::integral(s) || s == "true" || s == "false");
+                     let slot = self.slot(name, cased, windash, false, !value);
                      let text = Probe::Field(slot, text::pattern(s, cased, windash, left, right));
 -                    if !mods.is_empty() || !atom::integral(s) {
 +                    if !mods.is_empty() || !atom::integral(s) || true {

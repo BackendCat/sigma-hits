@@ -12,6 +12,8 @@ pub struct View {
     pub cased: bool,
     pub windash: bool,
     pub network: bool,
+    /// Numbers and truth values are looked at as text.
+    pub spelled: bool,
 }
 
 #[derive(Drop)]

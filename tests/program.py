@@ -169,7 +169,7 @@ def meaning():
         ("F|windash: '-k'", [{"F": c + "K"} for c in "-/\u2013\u2014\u2015x"], [1, 1, 1, 1, 1, 0]),
         ("F|endswith: 'ab'", [{"F": "abc"}, {"F": "cab"}], [0, 1]),
         ("F|startswith: 'ab'", [{"F": "abc"}, {"F": "cab"}], [1, 0]),
-        ("F: '*'", [{"F": ""}, {"F": None}, {"F": 2}, {}], [1, 0, 0, 0]),
+        ("F: '*'", [{"F": ""}, {"F": None}, {"F": 2}, {}], [1, 0, 1, 0]),
     ]:
         answers("meaning", body, events, wanted)
 
@@ -206,6 +206,14 @@ def expressions():
                            [("|i", "first"), ("", "second"), ("|i", "third")])
     _, hits, _, _ = run(source, b'{"F":"X"}\n')
     equal("flags across documents", sorted(h["title"] for h in hits), ["first", "third"])
+
+    numbers = [{"F": 4624}, {"F": "4624"}, {"F": 7}, {"F": True}, {"F": None}, {}]
+    for name, body, wanted in (("regex", "F|re: '^46'", [1, 2]), ("start", "F|startswith: '46'", [1, 2]), ("end", "F|endswith: '24'", [1, 2]),
+                               ("part", "F|contains: '62'", [1, 2]), ("wildcard", "F: '46*'", [1, 2]), ("cased", "F|cased: '4624'", [1, 2]),
+                               ("anything", "F: '*'", [1, 2, 3, 4]), ("both", "F|re|all: ['^4', '4$']", [1, 2]), ("truth", "F|re: '^true$'", [4]),
+                               ("null", "F|re: '^$'", []), ("two kinds", "F: ['46*', 7]", [1, 2, 3])):
+        check("number as text: " + name, body, numbers, wanted)
+    check("number as text: not", "F|re: '^46'", numbers, [3, 4, 5, 6], condition="not s")
 
     matches("search", "ab", ["xaby", "AB", "a"], [1])
     matches("scalar", "^.$", ["", "xy", "\U0001f63a", "e\u0301", "\n", "\r"], [3, 6])

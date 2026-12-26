@@ -49,6 +49,8 @@ If a log was cleared (events 104 and 1102), `Channel` in a rule is the log that 
 - Text is compared whole, and capital and small letters are the same unless the rule says `cased`.
 - `*` is any text, also none, and `?` is one character. `\*`, `\?` and `\\` are these characters themselves. Any other `\` is just that.
 - A number, `true` or `false` in a rule matches the same in the record, and also text that is spelled so. `7` doesn't match `07`.
+- Wildcards, modifiers for text and regular expressions see a number, `true` or `false` in the record as it is spelled in JSON. `EventID: '46*'` and
+  `EventID|re: '^46'` match 4624. Words without a field name look at texts only.
 - `null` matches a field that is missing or null. `''` matches a field that is there and empty.
 - A missing field fails every test, so `not` of that test is true.
 - `exists: true` is true for a field that is empty or null.

@@ -1,7 +1,11 @@
 --- a/rules/src/lib.rt
 +++ b/rules/src/lib.rt
-@@ -309,3 +309,3 @@
+@@ -308,7 +308,7 @@ impl<'a> Scope<'a> {
+             self.keywords = true;
+             None
          } else {
--            Some(self.slot(name, true, false, false))
-+            Some(self.slot(name, false, false, false))
+-            Some(self.slot(name, true, false, false, true))
++            Some(self.slot(name, false, false, false, true))
          };
+ 
+         let mut terms = Vec::new();

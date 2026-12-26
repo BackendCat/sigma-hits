@@ -1,10 +1,10 @@
 --- a/cli/src/record.rt
 +++ b/cli/src/record.rt
-@@ -104,7 +104,6 @@
+@@ -112,7 +112,6 @@ fn ask(event: &Json, group: &mut Group, hits: &mut Vec<usize>) -> Result<(), &'s
                  Value::Text(if view.network { rules::address(&s) } else { symbols(&s, view.cased, view.windash) })
              }
              Cell::Literal(v) => {
 -                group.spans[slot] = Span::Any;
-                 Value::Scalar(v)
-             }
-             Cell::Nested => return Err("nested JSON value"),
+                 match spelling(&v) {
+                     Some(text) if group.views[slot].spelled => Value::Text(text),
+                     _ => Value::Scalar(v),

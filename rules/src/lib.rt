@@ -240,17 +240,18 @@ impl<'a> Scope<'a> {
         Err(node.at.error("expected a nonempty keyword"))
     }
 
-    fn slot(&mut self, name: &str, cased: bool, windash: bool, network: bool) -> usize {
+    fn slot(&mut self, name: &str, cased: bool, windash: bool, network: bool, spelled: bool) -> usize {
         let mut index = 0;
         while index < self.views.len() {
             let view = &self.views[index];
-            if view.name == name && view.cased == cased && view.windash == windash && view.network == network {
+            if view.name == name && view.cased == cased && view.windash == windash && view.network == network &&
+                view.spelled == spelled {
                 break;
             }
             index += 1;
         }
         if index == self.views.len() {
-            self.views.push(View { name: String::from(name), cased, windash, network });
+            self.views.push(View { name: String::from(name), cased, windash, network, spelled });
         }
         if !self.slots.contains(&index) {
             self.slots.push(index);
@@ -271,7 +272,7 @@ impl<'a> Scope<'a> {
                     if s.is_empty() || s.trim() != s || s.bytes().any(|b| b < 32) {
                         return Err(item.at.error("invalid fieldref name"));
                     }
-                    let other = self.slot(s, false, false, false);
+                    let other = self.slot(s, false, false, false, false);
                     Rule::Test(Probe::Compare(slot, other, mods.len() == 2))
                 }
                 ["base64", "contains"] => transform::base64(s, item.at, slot)?,
@@ -307,7 +308,7 @@ impl<'a> Scope<'a> {
             self.keywords = true;
             None
         } else {
-            Some(self.slot(name, true, false, false))
+            Some(self.slot(name, true, false, false, true))
         };
 
         let mut terms = Vec::new();
@@ -388,16 +389,16 @@ impl<'a> Scope<'a> {
         let cased = mods.contains(&"cased");
         let windash = mods.contains(&"windash");
         let network = mods.contains(&"cidr");
-        let slot = self.slot(name, cased, windash, network);
         if network || mods.contains(&"base64") || mods.contains(&"fieldref") || mods.contains(&"base64offset") ||
             mods.contains(&"wide") || mods.contains(&"utf16le") {
+            let slot = self.slot(name, cased, windash, network, false);
             return self.transform(node, name, slot, &mods);
         }
         if mods.contains(&"exists") {
             self.spend(node)?;
             if mods.len() == 1 {
                 if let Atom::Truth(present) = resolve(node)? {
-                    let test = Rule::Test(Probe::Presence(slot));
+                    let test = Rule::Test(Probe::Presence(self.slot(name, false, false, false, false)));
                     return Ok(if present { test } else { Rule::Negate(Box::new(test)) });
                 }
             }
@@ -414,6 +415,9 @@ impl<'a> Scope<'a> {
             self.spend(item)?;
             let probe = match resolve(item)? {
                 Atom::Text(s) => {
+                    // A whole number, true or false in quotes is compared with the value. Any other text can match a part of its spelling.
+                    let value = mods.is_empty() && (atom::integral(s) || s == "true" || s == "false");
+                    let slot = self.slot(name, cased, windash, false, !value);
                     let text = Probe::Field(slot, text::pattern(s, cased, windash, left, right));
                     if !mods.is_empty() || !atom::integral(s) {
                         text
@@ -427,6 +431,7 @@ impl<'a> Scope<'a> {
                     if cased || windash || left || right {
                         return Err(item.at.error("non-text operand for modifier"));
                     }
+                    let slot = self.slot(name, false, false, false, false);
                     // Event logs hold numbers and booleans as text, and have no null: a field is there or not.
                     let (value, other) = match atom {
                         Atom::Truth(b) => {
