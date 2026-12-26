@@ -44,7 +44,7 @@ def documents(content):
     yield content[start:]
 
 
-def read_rule(content, source):
+def read_rule(content, source, label=None):
     try:
         text = content.decode("utf-8-sig")
         for token in yaml.scan(text, Loader=LOADER):
@@ -54,6 +54,11 @@ def read_rule(content, source):
         if not isinstance(node, MappingNode):
             raise Refusal("expected one rule map")
         doc = unpack(node)
+        if label is not None:
+            for key in ("title", "id", "author"):
+                value = doc.get(key)
+                if isinstance(value, ScalarNode) and value.value.strip():
+                    label[key] = value.value
         return resolve(doc, source)
     except (yaml.YAMLError, UnicodeError, RecursionError) as error:
         raise Refusal(f"YAML {str(error)[:300]}") from None
