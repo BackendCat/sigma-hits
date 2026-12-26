@@ -48,6 +48,11 @@ with tempfile.TemporaryDirectory() as name:
     assert done.stdout.count("\n") == 1 and "certutil" in done.stdout and "2025-10-25T17:02:36" in done.stdout, done
     assert json.loads((folder / "rules.jsonl").read_text().splitlines()[-1])["kind"] == "summary"
 
+    # The same with an event that tries to steer the terminal.
+    hit = {"level": "high", "title": "T", "record": {"TimeCreated_SystemTime": "2026", "CommandLine": "a\x1b[2J\x9b\u202eb"}}
+    done = shell(re.search(r"jq .*(?= \| sort)", block("README.md", "timeline"), re.DOTALL)[0], folder, json.dumps(hit))
+    assert done.stdout == "2026\tT\ta?[2J??b\n", done
+
     nested = {"a": {"b": [1.5, None], "c": False}, "d": "x", "e": 7, "f": {}}
     done = shell(block("docs/json.md", "flatten"), folder, json.dumps(nested))
     assert json.loads(done.stdout) == {"a.b.0": "1.5", "a.b.1": None, "a.c": False, "d": "x", "e": "7"}, done
