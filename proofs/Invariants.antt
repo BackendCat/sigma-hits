@@ -4,6 +4,11 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 from RattleGenerated.Prelude use length, ◌+◌, ◌++◌, ◌≡◌, [], false
 from Rattle.sigma.crate.given use row-given, wildcard-given, contains-given
 from Rattle.sigma.specs use across, row as next_row, rows, contains as inside
+from Rattle.sigma.crate.given use judge-given, keyword-given
+from Rattle.sigma.specs use answers, ruleSize, planSize, keyword as any_word
+from Rattle.sigma.types use Plan, Rule, Value
+from RattleGenerated.Prelude use List, Bool, ℕ
+from RattleOwnership.References use RefValue
 
 abbrev pub row {𝓁} : row-given {𝓁, _}
 row = record {
@@ -23,4 +28,27 @@ abbrev pub contains {𝓁} : contains-given {𝓁, _}
 contains = record {
   loop-rest = λ now. inside now.needle.now now.rest.now ≡ inside now.needle.now now.text.now;
   loop-rest-measure = λ now. length now.rest;
+}
+
+abbrev pub Rule-impl-Drop-drop-size : Rule → ℕ
+Rule-impl-Drop-drop-size = ruleSize
+
+abbrev pub Plan-impl-Drop-drop-size : Plan → ℕ
+Plan-impl-Drop-drop-size = planSize
+
+abbrev pub compile-size : Rule → Bool → ℕ
+compile-size r _ = ruleSize r
+
+abbrev pub run-size : RefValue Plan → RefValue (List Value) → RefValue (List (List ℕ)) → ℕ
+run-size p _ _ = planSize p.now
+
+abbrev pub judge {𝓁} : judge-given {𝓁, _}
+judge = record {
+  loop-plan = λ now. now.answers ++ answers now.plan-iterator now.fields.now now.words.now
+    ≡ answers now.plans.now now.fields.now now.words.now;
+}
+
+abbrev pub keyword {𝓁} : keyword-given {𝓁, _}
+keyword = record {
+  loop-word = λ now. any_word now.pattern.now now.word-iterator ≡ any_word now.pattern.now now.words.now;
 }

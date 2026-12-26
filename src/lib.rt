@@ -65,3 +65,142 @@ pub fn equal(left: &[u32], right: &[u32]) -> bool
 {
     left.len() == right.len() && left.starts_with(right)
 }
+
+#[derive(Drop)]
+pub enum Value {
+    Absent,
+    Scalar(Vec<u32>),
+    Text(Vec<u32>),
+}
+
+#[derive(Drop)]
+pub enum Pattern {
+    Literal(Vec<u32>),
+    Prefix(Vec<u32>),
+    Suffix(Vec<u32>),
+    Substring(Vec<u32>),
+    Wild(Vec<u32>),
+}
+
+#[derive(Drop)]
+pub enum Probe {
+    Presence(usize),
+    Is(usize, Vec<u32>),
+    Field(usize, Pattern),
+    Words(Pattern),
+}
+
+#[derive(Drop)]
+#[total]
+pub enum Rule {
+    Test(Probe),
+    Both(Box<Rule>, Box<Rule>),
+    Either(Box<Rule>, Box<Rule>),
+    Negate(Box<Rule>),
+}
+
+#[derive(Drop)]
+#[total]
+pub enum Plan {
+    Check(Probe, bool),
+    Conjoin(Box<Plan>, Box<Plan>),
+    Disjoin(Box<Plan>, Box<Plan>),
+}
+
+pub fn compile(rule: Rule, flip: bool) -> Plan
+    ensures { result ≡ specs.compile rule flip }
+{
+    match rule {
+        Rule::Test(p) => Plan::Check(p, flip),
+        Rule::Negate(child) => compile(*child, !flip),
+        Rule::Both(a, b) => {
+            let left = Box::new(compile(*a, flip));
+            let right = Box::new(compile(*b, flip));
+            if flip { Plan::Disjoin(left, right) } else { Plan::Conjoin(left, right) }
+        }
+        Rule::Either(a, b) => {
+            let left = Box::new(compile(*a, flip));
+            let right = Box::new(compile(*b, flip));
+            if flip { Plan::Conjoin(left, right) } else { Plan::Disjoin(left, right) }
+        }
+    }
+}
+
+pub fn judge(plans: &[Plan], fields: &[Value], words: &[Vec<u32>]) -> Vec<bool>
+    ensures { result ≡ specs.answers plans.now fields.now words.now }
+    ensures count { length result ≡ length plans.now }
+{
+    let mut answers = Vec::new();
+    for plan in plans {
+        answers.push(run(plan, fields, words));
+    }
+    answers
+}
+
+fn run(plan: &Plan, fields: &[Value], words: &[Vec<u32>]) -> bool
+    ensures { result ≡ specs.run plan.now fields.now words.now }
+{
+    match plan {
+        Plan::Check(test, flip) => {
+            let hit = probe(test, fields, words);
+            if *flip { !hit } else { hit }
+        }
+        Plan::Conjoin(a, b) => run(a, fields, words) && run(b, fields, words),
+        Plan::Disjoin(a, b) => run(a, fields, words) || run(b, fields, words),
+    }
+}
+
+fn probe(test: &Probe, fields: &[Value], words: &[Vec<u32>]) -> bool
+    ensures { result ≡ specs.probe test.now fields.now words.now }
+{
+    match test {
+        Probe::Presence(k) => {
+            if *k >= fields.len() {
+                return false;
+            }
+            !matches!(&fields[*k], Value::Absent)
+        }
+        Probe::Is(k, expected) => {
+            if *k >= fields.len() {
+                return false;
+            }
+            match &fields[*k] {
+                Value::Scalar(value) => equal(value, expected),
+                Value::Absent | Value::Text(_) => false,
+            }
+        }
+        Probe::Field(k, pattern) => {
+            if *k >= fields.len() {
+                return false;
+            }
+            match &fields[*k] {
+                Value::Text(value) => matches_text(pattern, value),
+                Value::Absent | Value::Scalar(_) => false,
+            }
+        }
+        Probe::Words(pattern) => keyword(pattern, words),
+    }
+}
+
+fn keyword(pattern: &Pattern, words: &[Vec<u32>]) -> bool
+    ensures { result ≡ specs.keyword pattern.now words.now }
+{
+    for word in words {
+        if matches_text(pattern, word) {
+            return true;
+        }
+    }
+    false
+}
+
+fn matches_text(pattern: &Pattern, text: &[u32]) -> bool
+    ensures { result ≡ specs.matches pattern.now text.now }
+{
+    match pattern {
+        Pattern::Literal(p) => equal(text, p),
+        Pattern::Prefix(p) => text.starts_with(p),
+        Pattern::Suffix(p) => text.ends_with(p),
+        Pattern::Substring(p) => contains(text, p),
+        Pattern::Wild(p) => wildcard(p, text),
+    }
+}

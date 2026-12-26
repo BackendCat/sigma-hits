@@ -1,10 +1,14 @@
 pub mod Account
 
 from RattleGenerated.Prelude use
-    Bool, List, [], cond, drop, eqb, false, length, ltb, not, true, ℕ,
+    Bool, List, refl, [], cond, drop, eqb, false, length, ltb, not, true, ℕ,
     ◌&&◌, ◌+◌, ◌++◌, ◌∷◌, ◌≡◌, ◌||◌
 from native.List use get_or
 from Rattle.core.specs.Sequences.Search use starts_with, ends_with
+from Rattle.sigma.types use
+    Value, Absent, Scalar, Text, Pattern, Literal, Prefix, Suffix, Substring, Wild,
+    Probe, Presence, Is, Field, Words, Rule, Test, Both, Either, Negate,
+    Plan, Check, Conjoin, Disjoin
 
 -- Tokens above the Unicode range denote one character and any string.
 abbrev pub cell : ℕ → ℕ → Bool → Bool → Bool → Bool → Bool
@@ -34,3 +38,100 @@ contains needle (x ∷ xs) = starts_with eqb (x ∷ xs) needle || contains needl
 
 abbrev pub equal : List ℕ → List ℕ → Bool
 equal left right = eqb (length left) (length right) && starts_with eqb left right
+
+abbrev pub matches : Pattern → List ℕ → Bool
+matches (Literal p) text = equal text p
+matches (Prefix p) text = starts_with eqb text p
+matches (Suffix p) text = ends_with eqb text p
+matches (Substring p) text = contains p text
+matches (Wild p) text = wildcard p text
+
+abbrev pub present : Value → Bool
+present Absent = false
+present (Scalar _) = true
+present (Text _) = true
+
+abbrev pub scalar : List ℕ → Value → Bool
+scalar p Absent = false
+scalar p (Scalar x) = equal x p
+scalar p (Text _) = false
+
+abbrev pub field : Pattern → Value → Bool
+field p Absent = false
+field p (Scalar _) = false
+field p (Text x) = matches p x
+
+abbrev pub keyword : Pattern → List (List ℕ) → Bool
+keyword p [] = false
+keyword p (x ∷ xs) = matches p x || keyword p xs
+
+abbrev pub probe : Probe → List Value → List (List ℕ) → Bool
+probe (Presence k) fields words = present (get_or fields k Absent)
+probe (Is k p) fields words = scalar p (get_or fields k Absent)
+probe (Field k p) fields words = field p (get_or fields k Absent)
+probe (Words p) fields words = keyword p words
+
+abbrev pub meaning : Rule → List Value → List (List ℕ) → Bool
+meaning (Test p) f w = probe p f w
+meaning (Both a b) f w = meaning a f w && meaning b f w
+meaning (Either a b) f w = meaning a f w || meaning b f w
+meaning (Negate a) f w = not (meaning a f w)
+
+abbrev pub invert : Bool → Bool → Bool
+invert flip answer = cond flip (not answer) answer
+
+abbrev pub compile : Rule → Bool → Plan
+compile (Test p) flip = Check p flip
+compile (Both a b) flip =
+    cond flip (Disjoin (compile a flip) (compile b flip)) (Conjoin (compile a flip) (compile b flip))
+compile (Either a b) flip =
+    cond flip (Conjoin (compile a flip) (compile b flip)) (Disjoin (compile a flip) (compile b flip))
+compile (Negate a) flip = compile a (not flip)
+
+abbrev pub run : Plan → List Value → List (List ℕ) → Bool
+run (Check p flip) f w = invert flip (probe p f w)
+run (Conjoin a b) f w = run a f w && run b f w
+run (Disjoin a b) f w = run a f w || run b f w
+
+abbrev pub answers : List Plan → List Value → List (List ℕ) → List Bool
+answers [] f w = []
+answers (p ∷ ps) f w = run p f w ∷ answers ps f w
+
+abbrev pub meanings : List Rule → List Value → List (List ℕ) → List Bool
+meanings [] f w = []
+meanings (r ∷ rs) f w = meaning r f w ∷ meanings rs f w
+
+abbrev pub plans : List Rule → List Plan
+plans [] = []
+plans (r ∷ rs) = compile r false ∷ plans rs
+
+abbrev pub ruleSize : Rule → ℕ
+ruleSize (Test _) = 1
+ruleSize (Both a b) = ruleSize a + ruleSize b + 1
+ruleSize (Either a b) = ruleSize a + ruleSize b + 1
+ruleSize (Negate a) = ruleSize a + 1
+
+abbrev pub planSize : Plan → ℕ
+planSize (Check _ _) = 1
+planSize (Conjoin a b) = planSize a + planSize b + 1
+planSize (Disjoin a b) = planSize a + planSize b + 1
+
+pub correct : (r : Rule) (flip : Bool) (f : List Value) (w : List (List ℕ))
+    → run (compile r flip) f w ≡ invert flip (meaning r f w)
+correct (Test p) flip f w = refl
+correct (Both a b) true f w = grind (correct a true f w, correct b true f w)
+correct (Both a b) false f w = rw (correct a false f w, correct b false f w) refl
+correct (Either a b) true f w = grind (correct a true f w, correct b true f w)
+correct (Either a b) false f w = rw (correct a false f w, correct b false f w) refl
+correct (Negate a) true f w = grind (correct a false f w)
+correct (Negate a) false f w = correct a true f w
+
+pub every_rule : (rules : List Rule) (f : List Value) (w : List (List ℕ))
+    → answers (plans rules) f w ≡ meanings rules f w
+every_rule [] f w = refl
+every_rule (r ∷ rs) f w = rw (correct r false f w, every_rule rs f w) refl
+
+pub every_answer : (ps : List Plan) (f : List Value) (w : List (List ℕ))
+    → length (answers ps f w) ≡ length ps
+every_answer [] f w = refl
+every_answer (p ∷ ps) f w = omega (every_answer ps f w)
