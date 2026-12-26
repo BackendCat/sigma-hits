@@ -490,13 +490,19 @@ following f out xs l c =
       (Fail l c Tab)
       (tokens xs (Move 0 (align f out l c (dash xs))) l c false))))
 
+abbrev pub mapping : Frame → Bool
+mapping (BlockMap _ _ _) = true
+mapping _ = false
+
 abbrev pub child : Frame → (List Event) → (List ℕ) → ℕ → ℕ → State
 child f out xs l c =
   (cond (blank xs) (Work f out Need)
   (cond (eqb (initial xs) 9) (Fail l c Tab)
   (cond ((ltb (column f) c) || ((eqb (column f) c) && (dash xs) && (not (sequence f))))
       (tokens xs (Move 0 (Work f out Free)) l c false)
-      (Fail l c Empty))))
+      (cond (mapping f)
+          (following f (emit out (Leaf l c true [])) xs l c)
+          (Fail l c Empty)))))
 
 abbrev pub more : Lex → Frame → (List Event) → ℕ → ℕ → (List ℕ) → ℕ → ℕ → (List ℕ) → ℕ → State
 more (Token t _ width) f out l c xs j k w n =
@@ -577,6 +583,10 @@ done (Prose j k w _) f out l c =
   (Document (close f (emit out (Leaf j k true w))))
 done (Literal j k _ ch _ _ _ n w) f out l c =
   (Document (close f (emit out (Leaf j k false (chomp w ch n)))))
+done Need f out l c =
+  (cond (mapping f)
+      (Document (close f (emit out (Leaf l c true []))))
+      (Refused l c Empty))
 done _ f out l c =
   (Refused l c Empty)
 

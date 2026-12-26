@@ -995,6 +995,15 @@ fn following(f: Frame, out: Vec<Event>, xs: &[u32], l: usize, c: usize) -> State
     }
 }
 
+fn mapping(f: &Frame) -> bool
+    ensures { result ≡ specs.mapping f.now }
+{
+    match f {
+        Frame::BlockMap(_, _, _) => true,
+        _ => false,
+    }
+}
+
 fn child(f: Frame, out: Vec<Event>, xs: &[u32], l: usize, c: usize) -> State
     ensures { result ≡ specs.child f out xs.now l c }
 {
@@ -1004,6 +1013,9 @@ fn child(f: Frame, out: Vec<Event>, xs: &[u32], l: usize, c: usize) -> State
         State::Fail(l, c, Reason::Tab)
     } else if ((column(&f) < c) || ((column(&f) == c) && dash(xs) && !sequence(&f))) {
         parse(xs, State::Work(f, out, Mode::Free), l, c)
+    } else if mapping(&f) {
+        // YAML 7.2. The omitted value is an empty plain scalar.
+        following(f, emit(out, Event::Leaf(l, c, true, Vec::new())), xs, l, c)
     } else {
         State::Fail(l, c, Reason::Empty)
     }
@@ -1153,6 +1165,13 @@ fn done(m: Mode, f: Frame, out: Vec<Event>, l: usize, c: usize) -> Answer
         }
         Mode::Literal(j, k, _, ch, _, _, _, n, w) => {
             Answer::Document(close(f, emit(out, Event::Leaf(j, k, false, chomp(w, ch, n)))))
+        }
+        Mode::Need => {
+            if mapping(&f) {
+                Answer::Document(close(f, emit(out, Event::Leaf(l, c, true, Vec::new()))))
+            } else {
+                Answer::Refused(l, c, Reason::Empty)
+            }
         }
         _ => {
             Answer::Refused(l, c, Reason::Empty)

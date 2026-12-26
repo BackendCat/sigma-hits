@@ -13,10 +13,9 @@ pub fn resolve(node: &Node) -> Parsed<Atom<'_>> {
         return Ok(Atom::Text(text));
     }
     match text {
-        "null" => return Ok(Atom::Null),
+        "" | "null" => return Ok(Atom::Null),
         "true" => return Ok(Atom::Truth(true)),
         "false" => return Ok(Atom::Truth(false)),
-        "" => return Err(node.at.error("implicit empty value")),
         _ => {}
     }
     if integral(text) {

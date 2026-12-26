@@ -43,4 +43,4 @@ def compare(program, paths):
 if __name__ == "__main__":
     files = sorted(p for root in sys.argv[2:] for p in Path(root).rglob("*.yml"))
     failures = compare(sys.argv[1], files)
-    assert all(name == "win_security_susp_add_sid_history.yml" for name in failures), failures[:10]
+    assert not failures, failures[:10]

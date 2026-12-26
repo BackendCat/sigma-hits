@@ -9,6 +9,10 @@ from trees import compare
 
 
 def documents():
+    yield "k:\n"
+    yield "a:\n  k:  # no child\nb: 1\n"
+    yield "a:\n  k:\n  v: ''\n"
+    yield "a:\n- item\nb:\n...\n"
     for style, sign, before, middle, after, deeper in product(
             "|>", ("", "+", "-"), range(3), range(3), range(4), (False, True)):
         indent = "    " if deeper else "  "

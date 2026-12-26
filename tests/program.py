@@ -109,6 +109,10 @@ def reading():
     case("surrogates", field("F: x"),
           b'{"F":"\\udc00"}\n{"\\ud800":"x"}\n{"F":"\\ud800a"}\n' + xs, [4], [1, 2, 3])
     case("ignored nested", field("F: x"), b'{"F":"x","Q":[]}\n{"F":"x","Q":{}}\n' + xs, [3], [1, 2])
+    fields = b'{}\n{"F":null}\n{"F":""}\n{"F":"x"}\n'
+    case("implicit null", rule("\n    F: # omitted"), fields, [1, 2])
+    case("implicit null filter", rule("\n    F:", condition="not s"), fields, [3, 4])
+    case("quoted empty", rule("\n    F: ''"), fields, [3])
     case("signed zero", field("F: -0"), b'{"F":0}\n{"F":-0}\n{"F":"-0"}\n{"F":"0"}\n', [1, 2, 4])
     for flags in ("re", "re|i", "re|m", "re|s", "re|i|m|s"):
         case(flags, field("F|" + flags + ": '^x$'"), xs, [1])

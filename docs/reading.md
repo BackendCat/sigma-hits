@@ -7,13 +7,12 @@ A file may hold several rules, with `---` between them. If one is broken, the ot
 
 ## YAML
 
-Rules are read as a part of [YAML 1.2](https://yaml.org/spec/1.2.2/), and what isn't in it is refused with its line. Of SigmaHQ's 3,779 rules, one is refused for its YAML, and one
-for a number that has to be in quotes.
+Rules are read as a part of [YAML 1.2](https://yaml.org/spec/1.2.2/), and what isn't in it is refused with its line. Of SigmaHQ's 3,779 rules, one needs quotes around a number with leading zeros.
 
 - Maps, lists, quoted and plain texts, and blocks with `|` and `>`. Lists and maps in brackets stay on one line.
 - No anchors, aliases, tags, merge keys (`<<`), explicit keys (`?`), directives, or numbers for the indentation of a block.
 - No key twice in a map.
-- No empty value: write `null` or `''`.
+- In a block map, an omitted value is `null` under the [YAML core schema](https://yaml.org/spec/1.2.2/#103-core-schema). Use `''` for empty text.
 - Quoted texts stay on one line.
 - At most 4 MiB for a file, 4,096 keys in a map, and 32 levels.
 
