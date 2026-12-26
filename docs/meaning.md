@@ -160,7 +160,7 @@ may still be unable to hit, for example since a program version has other values
 ## Where other programs answer otherwise
 
 Compared on 85,063 events of [EVTX-ATTACK-SAMPLES](https://github.com/sbousseaden/EVTX-ATTACK-SAMPLES) and
-[hayabusa-sample-evtx](https://github.com/Yamato-Security/hayabusa-sample-evtx), with SigmaHQ's rules at `7e5653f`, by
+[hayabusa-sample-evtx](https://github.com/Yamato-Security/hayabusa-sample-evtx), with SigmaHQ's rules at `7e5653f`, using the key from
 [tests/compare.py](../tests/compare.py). For Zircolite 4.12.0, whose rules are converted beforehand, only rules that both have count.
 
 The new rules gave 3,739 hits. Count each rule, record number and UTC
@@ -180,8 +180,11 @@ other branch is read as `null`.
   had 100 of the 101 rule IDs in its Windows conversions.
 - All 64 were Security 4688. The counts were 27 for dynamic compilation,
   20 for long PowerShell commands, 16 for special characters in PowerShell
-  and one for a registry import. Replaying the records with `NewProcessName`
-  as `Image` and `ParentProcessName` as `ParentImage` recovered all 64.
+  and one for a registry import. We replayed the records as JSON.
+  Adding `NewProcessName` as `Image` recovered all 64 in Hayabusa and
+  37 in Chainsaw. The other 27 lacked a parent name. Their rule excludes
+  certain parents under `not`. Giving Chainsaw an empty `ParentImage`
+  recovered the 27. Here a missing field fails the parent test.
 - The 85 were from one Application keyword rule on Security (47),
   PowerShell (30) and Defender (8). We keep that rule on Application.
   Chainsaw refused it.

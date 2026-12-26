@@ -14,7 +14,7 @@ function. Names of tests are functions in [tests/program.py](../tests/program.py
 | `contains`, `startswith`, `endswith` and whole texts find what they say. | proof | `contains`, `matches_text` |
 | `*` and `?` match as they should. | tests: each pattern of up to 4 characters on each text of up to 4, against Python. The proof says only that the code fills [the table](../specs/Lib.antt) that we wrote down | `meaning`; `wildcard` |
 | For every character sequence, the search of a compiled expression terminates and reports a hit exactly when some prefix ends in its goal language. | proof | [find](../src/search.rt), [prefix languages](../specs/Search.antt), [exact](../specs/Ends.antt) |
-| Reading the syntax, expanding repeats and choosing a minimum length and required literal preserve the intended searches. | tests, including both Rust regex and RE2 on 222 corpus values and 200,000 random pairs in the shared subset | `expressions`, [compiler](../rules/src/regex/lower.rt) |
+| Reading the syntax, expanding repeats and choosing a minimum length and required literal preserve the intended searches. | tests, including both Rust regex and RE2 on 222 corpus values and 300,000 random pairs in the shared subset | `expressions`, [compiler](../rules/src/regex/lower.rt) |
 | With many rules at once, each gets its own answer. | proof | `check`: `hits`; `every_hit` |
 | Modifiers, numbers, `null` and words without a field work as [this page](meaning.md) says. | tests | `meaning`, `reading` |
 | With `--windows`, a rule sees the events of its log and no others. | tests | `windows`; [tests/taxonomy.py](../tests/taxonomy.py) |
@@ -51,7 +51,7 @@ literal also takes at most linear work in text length times expression size.
 | A rule that is listed as COULD NOT HIT can't hit any record whose fields are missing or empty where they were so in all records of its log. | proof, and tests that the program notes these fields rightly | `could`: `sound`; `could_is_sound`; `could` |
 | Each rule of each file that was named gets exactly one fate, and one that is refused has its file, line and reason. | tests | `files`, `refused`, `reading` |
 | A part of a rule that isn't understood leads to a refusal, never to a guess. | proof for keys that stand twice, else tests | [grammar/src/lib.rt](../grammar/src/lib.rt): `seen`; `refused`; [tests/damage.py](../tests/damage.py) |
-| A YAML file is read as PyYAML reads it, or refused. | tests: 3,806 public files, and 22,842 with damage. A tab behind the indentation is read here and refused there | [tests/trees.py](../tests/trees.py), [tests/damage.py](../tests/damage.py) |
+| A YAML file is read as PyYAML reads it, or refused. | tests: 3,807 public files, and 22,842 with damage. A tab behind the indentation is read here and refused there | [tests/trees.py](../tests/trees.py), [tests/damage.py](../tests/damage.py) |
 | The status is 0 only if some rule had a record to look at. | tests | `streams`, `case` |
 | The report names files that were left out, and logs that no rule is for. | tests | `files`, `report` |
 | The report says how many events `evtx` marked as broken or hidden, and how many hits of each rule are such events. | tests | `windows` |

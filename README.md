@@ -102,7 +102,7 @@ evtx --flat Logs | sigma-hits --windows --json sigma/rules/windows 2> rules.json
 ## Compared to
 
 On 85,063 public attack events, 0.2.0 gave 9,342 hits, up from 5,603.
-After counting copies of the same event once, the new rules added 3,690 hits.
+Counting each rule, record number and second once, the new rules added 3,690 hits.
 One rule, Metasploit SMB Authentication, accounts for 3,562.
 
 - **[Hayabusa](https://github.com/Yamato-Security/hayabusa)** adds correlations, event descriptions and a timeline. With raw Sigma rules on all channels it also reported 85 hits outside the log one rule asks for.
@@ -127,7 +127,7 @@ Tests cover line recognition, routing, modifiers, files and reporting. All 444 s
 
 - [Regular expressions](docs/meaning.md#regular-expressions) search by character. Word, digit and space tests use ASCII. No backreferences or lookaround. [Size limits](docs/reading.md#rules) apply after expanding counts.
 - No correlations, filters, placeholder expansion or message texts. Of the 18 refusals, 15 need tracing events, two need placeholder values and one needs quotes around a number.
-- On 694,067 healthy Windows Server events (0.8 GB JSON), about 34 seconds on one core and 22 MiB of memory, up from 28 seconds and 18 MiB. We split one large input at a block boundary. The reader flagged the split. Both runs used the same records.
+- On 694,067 healthy Windows Server events (0.8 GB JSON), about 31 seconds on one core and 22 MiB of memory, up from 27 seconds and 17 MiB. We split one large input at a block boundary. The reader flagged the split. Both runs used the same records.
 - Three high rules hit on that healthy server. The new rules added 15 medium hits on the WSMan provider.
 
 ## Documentation
