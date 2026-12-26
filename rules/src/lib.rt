@@ -423,8 +423,8 @@ impl<'a> Scope<'a> {
             self.spend(item)?;
             let probe = match resolve(item)? {
                 Atom::Text(s) => {
-                    // A whole number, true or false in quotes is compared with the value. Any other text can match a part of its spelling.
-                    let value = mods.is_empty() && (atom::integral(s) || s == "true" || s == "false");
+                    // A whole number in quotes is compared with the value. Any other text can match a part of its spelling.
+                    let value = mods.is_empty() && atom::integral(s);
                     let slot = self.slot(name, cased, windash, false, !value);
                     let text = Probe::Field(slot, text::pattern(s, cased, windash, left, right));
                     if !mods.is_empty() || !atom::integral(s) {

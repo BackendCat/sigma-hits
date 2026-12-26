@@ -5,6 +5,7 @@
 - Use [`--kernel-file ID=CATEGORY`](docs/meaning.md#file-access-and-rename) with `--windows` for file access and rename events. The provider alone leaves the operation unknown.
 - Load 2,425 of 2,426 rules in SigmaHQ's `rules/windows` at `7e5653f` with both operations mapped. Without mappings, 2,417 load.
 - Show each refused rule's file, line, column and reason in the terminal. Point to the service or category in both reports. Suggest fixes for common rule mistakes.
+- Match quoted `true` and `false` against JSON booleans just as their upper-case spellings do.
 - Avoid copying field names that already have the spelling the rules use.
 - Look up channels without rules in a sorted index. The report keeps
   the order in which they first appeared.
