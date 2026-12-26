@@ -25,11 +25,23 @@ cases = [
     ("file_rename_win_ransomware", None),
 ]
 
+hunting = [
+    ("file_access_win_browsers_chromium_sensitive_files", r"C:\Demo\User Data\Default\History"),
+    ("file_access_win_browsers_credential", r"C:\Demo\cookies.sqlite"),
+    ("file_access_win_office_outlook_mail_credential", r"C:\Demo\AppData\Local\Comms\UnistoreDB\store.vol"),
+    ("file_access_win_susp_gpo_access_uncommon_process", r"\\Lab\sysvol\Demo\Policies\Test\unlisted.txt"),
+    ("file_access_win_susp_reg_and_hive", r"C:\Demo\Test.REG"),
+    ("file_access_win_susp_unattend_xml", r"C:\Demo\Panther\Unattend.xml"),
+    ("file_rename_win_non_dll_to_dll_ext", None),
+]
+
 events = []
 expected = []
-for rule, path in cases:
+for rule, path in cases + hunting:
     expected.append((len(events) + 1, rule))
     fields = dict(FileName=path) if path else dict(SourceFilename="test.doc", TargetFilename="test.doc.changed")
+    if rule == "file_rename_win_non_dll_to_dll_ext":
+        fields = dict(SourceFilename="test.bin", TargetFilename="test.DLL")
     event = dict(Provider_Name="Microsoft-Windows-Kernel-File", Channel="Lab", EventID=60100 if path else 60101,
                  Image=r"C:\Demo\Lab.exe", ParentImage=r"C:\Demo\Parent.exe", **fields)
     events.extend([event, dict(event, Provider_Name="Lab"), dict(event, EventID=60101 if path else 60100),
@@ -49,7 +61,13 @@ def scan(roots, mapped, windows, refused):
 
 assert scan(["rules/windows"], False, 2426, 9) == []
 hits = scan(["rules/windows"], True, 2426, 1)
-assert hits == expected, hits
+assert hits == expected[:len(cases)], hits
 for mapped, refused in [(False, 18), (True, 3)]:
-    scan(["rules", "rules-emerging-threats", "rules-threat-hunting"], mapped, 2879, refused)
-print("8 trace rules, 8 hits and 24 controls. Both sets of rule counts agree with the README.")
+    hits = scan(["rules", "rules-emerging-threats", "rules-threat-hunting"], mapped, 2879, refused)
+    names = {name for name, _ in cases + hunting}
+    trace = [(line, name) for line, name in hits if name in names]
+    # The policy file in the first set also satisfies the broader hunting rule.
+    policy = next(line for line, name in expected if name == "file_access_win_susp_gpo_files")
+    extra = [(policy, "file_access_win_susp_gpo_access_uncommon_process")]
+    assert sorted(trace) == (sorted(expected + extra) if mapped else []), trace
+print("15 trace rules hit their examples and missed 45 controls. Both sets of rule counts agree with the README.")
