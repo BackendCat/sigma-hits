@@ -44,7 +44,7 @@ With `--windows`, each `evtx --flat` run must [end with its count and status](do
 
 ## Install
 
-The proved build is for x86-64 Linux with AVX2.
+The proved build is for x86-64-v3 Linux.
 [Mac, ARM Linux and older PCs](docs/portable.md) have optional `-unproved` downloads.
 Unproved means this build lacks Rattle's compiler proof.
 Sign in with `gh auth login`. Set `file` as in [Download and check](docs/portable.md#download-and-check), then run
@@ -52,7 +52,7 @@ Sign in with `gh auth login`. Set `file` as in [Download and check](docs/portabl
 
 ### Proved build
 
-For x86-64 Linux. In an empty folder, this gives the answer above:
+Run in an empty folder on x86-64-v3 Linux:
 
 <!-- script -->
 ```bash
