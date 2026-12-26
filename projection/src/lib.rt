@@ -134,7 +134,7 @@ fn columns(event: &Json, views: &[View]) -> Vec<Cell>
     ensures { result ≡ specs.columns event.now views.now }
     ensures count { length result ≡ length views.now }
 {
-    let mut fields = Vec::new();
+    let mut fields = Vec::with_capacity(views.len());
     for view in views {
         fields.push(cell(event.get(view.name.as_str())));
     }

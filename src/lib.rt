@@ -141,7 +141,7 @@ pub fn judge(plans: &[Plan], fields: &[Value], words: &[(Vec<u32>, Vec<u32>)]) -
     ensures { result ≡ specs.answers plans.now fields.now words.now }
     ensures count { length result ≡ length plans.now }
 {
-    let mut answers = Vec::new();
+    let mut answers = Vec::with_capacity(plans.len());
     for plan in plans {
         answers.push(run(plan, fields, words));
     }
