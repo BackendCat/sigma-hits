@@ -59,7 +59,7 @@ fn fill(code: &[Gate], old: &[bool], prev: u32, next: u32, mut here: Vec<bool>) 
     here
 }
 
-pub fn find(code: &[Gate], goal: usize, text: &[u32]) -> bool
+pub(crate) fn find(code: &[Gate], goal: usize, text: &[u32]) -> bool
     ensures { result ≡ accepts code.now goal text.now }
 {
     let mut prev = 1114112;
