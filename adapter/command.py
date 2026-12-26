@@ -93,6 +93,8 @@ def unique(pairs):
         if isinstance(value, str):
             value.encode("utf-8")
         fields[key] = value
+    if len(fields) > 256:
+        raise Refusal('over 256 JSON fields')
     return fields
 
 
@@ -100,9 +102,13 @@ def invalid_number(text):
     raise Refusal(f"unsupported JSON number {text[:40]!r}")
 
 
+def integer(text):
+    return int(text) if len(text) <= 128 else invalid_number(text)
+
+
 def parse(line):
     event = json.loads(line.decode("utf-8"), object_pairs_hook=unique,
-                       parse_float=invalid_number, parse_constant=invalid_number)
+                       parse_int=integer, parse_float=invalid_number, parse_constant=invalid_number)
     if not isinstance(event, dict):
         raise Refusal("expected JSON object")
     return event

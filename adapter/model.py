@@ -3,6 +3,7 @@
 from array import array
 from dataclasses import dataclass, field
 from enum import IntEnum
+from ipaddress import ip_address
 
 MAX_FRAME = 16 * 1024 * 1024
 ONE, MANY = 0x110000, 0x110001
@@ -37,6 +38,33 @@ class View:
     name: str
     cased: bool = False
     windash: bool = False
+    network: object = None
+    reference: str | None = None
+    substring: bool = False
+
+    def project(self, event):
+        value = event[self.name]
+        if self.network is not None:
+            if not isinstance(value, str) or "%" in value:
+                return False
+            try:
+                return ip_address(value) in self.network
+            except ValueError:
+                return False
+        if self.reference is None:
+            return value
+        if self.reference not in event:
+            return False
+        other = event[self.reference]
+        if type(value) is not type(other):
+            return False
+        if not isinstance(value, str):
+            return not self.substring and value == other
+        left = tuple(map(str.casefold, value))
+        right = tuple(map(str.casefold, other))
+        if self.substring:
+            return any(left[i:i + len(right)] == right for i in range(len(left) - len(right) + 1))
+        return left == right
 
 
 @dataclass(frozen=True)
@@ -152,7 +180,7 @@ class Projection:
             if view.name not in event:
                 packet.append(0)
                 continue
-            value = event[view.name]
+            value = view.project(event)
             if isinstance(value, str):
                 packet.extend((2, len(value)))
                 add_text(packet, value, view)

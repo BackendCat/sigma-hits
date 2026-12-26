@@ -30,7 +30,7 @@ FAULTS = [
 def check(folder):
     (folder / ".cache").mkdir()
     (folder / ".cache/judge").symlink_to(ROOT / ".cache/judge")
-    shutil.copy2(ROOT / "sigma-check", folder)
+    shutil.copy2(ROOT / "sigma-oracle", folder / "sigma-check")
     for name in ("adapter", "tests"):
         shutil.copytree(ROOT / name, folder / name, ignore=shutil.ignore_patterns("__pycache__"))
 

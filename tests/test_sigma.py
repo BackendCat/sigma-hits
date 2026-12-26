@@ -40,7 +40,7 @@ class Meaning(unittest.TestCase):
     def test_shared_oracles(self):
         probes = (HERE / "probes.tsv").read_text().splitlines()
         answers = (HERE / "answers.tsv").read_text().splitlines()
-        agreed = differences = unsupported = 0
+        agreed = differences = 0
         for i, (probe, answer) in enumerate(zip(probes, answers, strict=True), 1):
             body, event, *conditions = probe.split("\t")
             number, left, right = answer.split("\t")
@@ -50,14 +50,9 @@ class Meaning(unittest.TestCase):
             if left != right or left not in ("True", "False"):
                 continue
             with self.subTest(probe=i):
-                if "|cidr" in body or "|base64offset" in body:
-                    with self.assertRaises(Refusal):
-                        evaluate(source(body, *conditions), [json.loads(event)])
-                    unsupported += 1
-                    continue
                 self.assertEqual(evaluate(source(body, *conditions), [json.loads(event)]), [left == "True"])
                 agreed += 1
-        self.assertEqual((agreed, differences, unsupported), (32, 14, 2))
+        self.assertEqual((agreed, differences), (34, 14))
 
     def test_specification(self):
         # Sigma v2.1.0, Lists, Maps, Special Field Values and String Wildcard.

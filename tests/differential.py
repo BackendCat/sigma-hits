@@ -1,7 +1,6 @@
 """Check every admission and ordered hit against the Python adapter and checked worker."""
 
 from array import array
-from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -77,7 +76,6 @@ def compare(paths, sample=None):
                                    stdout=subprocess.PIPE, stderr=account)
             try:
                 hits = set()
-                extra = Counter()
                 wanted = iter(expected(book, oracle_input))
                 current = next(wanted, None)
                 total = 0
@@ -86,9 +84,6 @@ def compare(paths, sample=None):
                     total += 1
                     occ = actual["occurrence"]
                     hits.add(occ)
-                    if occ in refused:
-                        extra[occ] += 1
-                        continue
                     assert actual == current, (actual, current)
                     current = next(wanted, None)
                 assert current is None, current
@@ -102,7 +97,7 @@ def compare(paths, sample=None):
         summary = errors.pop()
         rejected = {x["occurrence"]: x for x in errors if x["kind"] == "refused"}
         absent = {x["occurrence"] for x in errors if x["kind"] == "fields_absent"}
-        assert rejected.keys() <= refused.keys(), [x for i, x in rejected.items() if i not in refused][:5]
+        assert rejected.keys() == refused.keys(), [x for i, x in rejected.items() if i not in refused][:5]
         assert all(x["source"] == refused[i]["source"] for i, x in rejected.items())
         assert all(x["line"] > 0 and x["column"] > 0 for x in rejected.values())
         assert summary["inputs"] == book.inputs and summary["refused"] == len(rejected)
@@ -110,11 +105,8 @@ def compare(paths, sample=None):
         assert summary["accepted"] * count == summary["comparisons"]
         assert summary["hits"] == total and len(absent) == summary["fields_absent"]
         print(summary)
-        print("shared", len(book.names), "matching hits", total - sum(extra.values()),
+        print("shared", len(book.names), "matching hits", total,
               "distinct rules hitting", len(hits), "absent with no hit", len(absent - hits))
-        for i in sorted(refused.keys() - rejected.keys()):
-            print("admission difference", i, refused[i]["source"], refused[i]["reason"], extra[i])
-        assert not extra.keys() & rejected.keys()
 
 
 if __name__ == "__main__":

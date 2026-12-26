@@ -32,7 +32,7 @@ def timed(folder, wild):
     block = "".join(line(i) for i in range(10000)).encode()
     with tempfile.TemporaryFile(dir=folder) as output, tempfile.TemporaryFile(dir=folder) as errors:
         start = time.monotonic()
-        with subprocess.Popen([ROOT / "sigma-check", rules], stdin=subprocess.PIPE,
+        with subprocess.Popen([command, rules], stdin=subprocess.PIPE,
                               stdout=output, stderr=errors) as run:
             for _ in range(EVENTS // 10000):
                 run.stdin.write(block)
@@ -53,6 +53,7 @@ def timed(folder, wild):
 
 
 if __name__ == "__main__":
+    command = Path(sys.argv[2]) if len(sys.argv) > 2 else ROOT / "sigma-check"
     with tempfile.TemporaryDirectory(dir=sys.argv[1]) as folder:
         timed(folder, False)
         timed(folder, True)

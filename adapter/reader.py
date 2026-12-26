@@ -1,5 +1,7 @@
 """A single, explicit Sigma profile over YAML syntax nodes."""
 
+from base64 import b64encode
+from ipaddress import ip_network
 import re
 from dataclasses import dataclass
 
@@ -156,6 +158,9 @@ def attribute(key, entry):
         raise Refusal(f"unsupported keyword modifier {key!r}")
     if name != name.strip() or any(ord(c) < 32 for c in name):
         raise Refusal(f"invalid field {name!r}")
+    if set(chain) & {"cidr", "fieldref", "base64", "base64offset", "wide", "utf16le"}:
+        items = entry if isinstance(entry, list) else [entry]
+        return combine(Op.OR, (transformed(name, chain, atom(item)) for item in items))
     mods = set(chain)
     unknown = [m for m in chain if m not in MODIFIERS]
     if unknown:
@@ -192,8 +197,6 @@ def attribute(key, entry):
 def atom(node):
     if not isinstance(node, ScalarNode):
         raise Refusal("expected scalar field value")
-    if node.style in ("|", ">"):
-        raise Refusal("block scalar in detection")
     text = node.value
     if node.style:
         return text
@@ -210,3 +213,39 @@ def atom(node):
     if AMBIGUOUS.fullmatch(text):
         raise Refusal(f"quote ambiguous scalar {text!r}")
     return text
+
+
+def transformed(name, chain, text):
+    if not isinstance(text, str):
+        raise Refusal("expected text operand")
+    if chain == ["cidr"]:
+        try:
+            if not re.fullmatch(r"[^%/]+/[0-9]+", text):
+                raise Refusal("invalid CIDR")
+            view = View(name, network=ip_network(text, strict=False))
+        except ValueError:
+            raise Refusal("invalid CIDR") from None
+        return Tree(Op.SCALAR, view=view, payload=(2, *scalar(True)))
+    if chain in (["fieldref"], ["fieldref", "contains"]):
+        if not text or text.strip() != text or any(ord(c) < 32 for c in text):
+            raise Refusal("invalid field reference")
+        view = View(name, reference=text, substring=len(chain) == 2)
+        return Tree(Op.SCALAR, view=view, payload=(2, *scalar(True)))
+
+    raw = text.encode()
+    if "*" in text or "?" in text or not raw or len(raw) > 65536:
+        raise Refusal("expected nonempty literal up to 65536 bytes")
+    if chain == ["base64", "contains"]:
+        needles = [b64encode(raw)]
+    else:
+        if chain[0] in ("wide", "utf16le"):
+            raw = text.encode("utf-16le")
+            chain = chain[1:]
+        if chain != ["base64offset", "contains"]:
+            raise Refusal("unsupported encoding")
+        needles = [b64encode(bytes(n) + raw)[(8*n+5)//6:8*(n+len(raw))//6] for n in range(3)]
+        if not all(needles):
+            raise Refusal("base64offset value too short")
+    view = View(name)
+    return combine(Op.OR, (Tree(Op.FIELD, view=view, payload=pattern(s.decode(), view, "contains"))
+                           for s in needles))
