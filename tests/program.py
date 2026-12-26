@@ -201,10 +201,84 @@ def refused():
 SYSMON = "Microsoft-Windows-Sysmon/Operational"
 
 
+def end(records, status=0):
+    return b'{"__end":"evtx","records":%d,"status":%d}\n' % (records, status)
+
+
+def seam():
+    log = "{product: windows}"
+    source = field("F: x", log=log)
+    path = folder({"rule.yml": source})
+    hit = b'{"F":"x"}\n'
+    miss = b'{"F":"y"}\n'
+    first = miss + end(1)
+    both = first + hit + miss + end(2)
+    warning = b"The log ended early. Nothing can be said about the rest."
+
+    # Only a boundary between whole runs is indistinguishable from a complete stream.
+    for cut in range(len(both) + 1):
+        data = both[:cut]
+        ok = cut in (len(first), len(both))
+        text = call(["--windows", path], data)
+        equal(f"cut {cut}", (text.returncode, text.stdout.startswith(warning), b"No rule hit." in text.stdout),
+              (0 if ok else 2, not ok, cut == len(first)))
+        status, _, _, rows = run(source, data, ["--windows"])
+        equal(f"JSON cut {cut}", (status, rows[-1]["complete"], any(r["kind"] == "evtx_error" for r in rows)),
+              (text.returncode, ok, not ok))
+
+    status, hits, rules, rows = run(source, both, ["--windows"])
+    equal("two runs", (status, [h["line"] for h in hits], rules[0]["records"], rows[-1]["lines"], rows[-1]["end_lines"]),
+          (0, [3], 3, 5, 2))
+    empty = call(["--windows", path], end(0))
+    equal("an empty run is closed but idle", (empty.returncode, warning in empty.stdout, b"Records: 0 read" in empty.stdout),
+          (2, False, True))
+    equal("empty runs beside events", call(["--windows", path], end(0) + first + end(0)).returncode, 0)
+    equal("end not a field", run(field("__end: evtx", log=log), first, ["--windows"])[2][0]["fate"], "could_not_hit")
+    for mode in (["--any-log"], ["--log", "product=windows"]):
+        status, hits, _, rows = run(field("__end: evtx", log=log), end(19, 1), mode)
+        equal(str(mode), (status, len(hits), "end_lines" in rows[-1]), (0, 1, False))
+
+    for data in (hit + end(0), hit + end(2), hit + end(2) + first, first + hit + end(2), first + end(1),
+                 first + b"\n", hit + end(1) + b"junk", hit + end(1)[:-1]):
+        done = call(["--windows", path], data)
+        equal(f"bad count or tail {data}", (done.returncode, done.stdout.startswith(warning)), (2, True))
+    for bad in (b'"1"', b'-1', b'1.0', b'1e0', b'null', b'true', b'18446744073709551616'):
+        data = miss + end(1).replace(b':1', b':' + bad)
+        equal(f"bad count {bad}", call(["--windows", path], data).returncode, 2)
+    for bad in (b'"0"', b'-1', b'0.0', b'0e0', b'null', b'false', b'256'):
+        data = miss + end(1).replace(b':0', b':' + bad)
+        equal(f"bad status {bad}", call(["--windows", path], data).returncode, 2)
+    for bad in (b'{"__end":"evtx"}\n', end(1).replace(b'evtx', b'other'), end(1).replace(b'}', b',"F":"x"}'),
+                end(1).replace(b'}', b',"records":1}')):
+        done = call(["--windows", path], miss + bad + first)
+        equal(f"bad end {bad}", (done.returncode, done.stdout.startswith(warning), b"Hits by level" in done.stdout),
+              (2, True, False))
+
+    for code, why in ((1, b"damage"), (2, b"failed"), (255, b"error")):
+        data = miss + end(1, code) + first
+        done = call(["--windows", path], data)
+        equal(f"evtx {code}", (done.returncode, why in done.stdout.splitlines()[0],
+                               f"status {code}".encode() in done.stdout, b"No rule hit." in done.stdout), (2, True, True, False))
+        status, _, _, rows = run(source, data, ["--windows"])
+        equal(f"JSON evtx {code}", (status, rows[-1]["complete"], rows[0]["kind"], rows[0]["status"], rows[0]["line"]),
+              (2, False, "evtx_error", code, 2))
+    status, _, _, rows = run(source, hit + end(0, 1) + end(0, 2), ["--windows"])
+    equal("count and reader errors", (status, [r.get("status") for r in rows if r["kind"] == "evtx_error"]), (2, [None, 1, 2]))
+    mixed = source + "---\n" + field("F|re: x", log=log)
+    equal("bad input and refused rule", run(mixed, hit, ["--windows"])[0], 3)
+
+    # The count is of emitted lines, even when a rule cannot see one.
+    for bad in (b"junk\n", b"x" * (4 * 1024 * 1024) + b"\n"):
+        status, hits, _, rows = run(source, bad + hit + end(2), ["--windows"])
+        equal("unreadable line", (status, hits[0]["line"], rows[-1]["complete"], rows[-1]["record_errors"]), (2, 2, True, 1))
+    data = miss.rstrip() + b" " * (65536 - len(miss) - 3) + b"\n" + end(1)
+    equal("end across reads", call(["--windows", path], data).returncode, 0)
+
+
 def windows():
     def routed(name, log, events, wanted, body="EventID|exists: true"):
         lines = b"".join(json.dumps(event).encode() + b"\n" for event in events)
-        _, hits, rules, _ = run(field(body, log=log), lines, ["--windows"])
+        _, hits, rules, _ = run(field(body, log=log), lines + end(len(events)), ["--windows"])
         equal("windows " + name, [hit["line"] for hit in hits], wanted)
         return rules[0]
 
@@ -240,7 +314,7 @@ def windows():
     marked = {"Channel": "Security", "EventID": 1, "CommandLine": "a_b", "__partial": "true"}
     routed("the mark of evtx is no field", "{product: windows, service: security}", [marked], [], "__partial|exists: true")
     routed("the mark of evtx is no word", "{product: windows, service: security}", [marked], [], "'|all': ['tr', 'ue']")
-    done = call(["--windows", folder({"r.yml": field("CommandLine: 'a?b'", log="{product: windows}")})], json.dumps(marked).encode())
+    done = call(["--windows", folder({"r.yml": field("CommandLine: 'a?b'", log="{product: windows}")})], json.dumps(marked).encode() + b"\n" + end(1))
     equal("an event that is not whole", (done.returncode, b"NOT whole: 1 record, as evtx marked" in done.stdout,
                                          b"Hits by level: 1 high" in done.stdout), (0, True, True))
     routed("cleared log", "{product: windows, service: system}", [cleared], [1], "Channel: Setup")
@@ -318,7 +392,7 @@ def streams():
     path = folder({"r.yml": field("F: x")})
     done = call(["--any-log", path], b"")
     equal("nothing to read", (done.returncode, b"There was no record" in done.stdout), (2, True))
-    done = call(["--windows", path], b'{"F":"x"}\n')
+    done = call(["--windows", path], b'{"F":"x"}\n' + end(1))
     equal("no rule for it", (done.returncode, b"No rule here could run on these records" in done.stdout), (2, True))
     with open("/dev/full", "wb") as full:
         for more in ([], ["--json"]):
@@ -340,7 +414,7 @@ def report():
         field("F: x", log="{product: linux}")])
     path = folder({"rules.yml": rules})
     lines = b"".join(json.dumps(e).encode() + b"\n" for e in (event, other, dict(event, Channel="Setup"))) + b"junk\n"
-    done = call(["--windows", path], lines)
+    done = call(["--windows", path], lines + end(4))
     text = done.stdout.decode()
     equal("report: status", (done.returncode, done.stderr), (3, b""))
     equal("report: escapes", [c for c in text if c != "\n" and (ord(c) < 32 or 126 < ord(c))], [])
@@ -354,10 +428,10 @@ def report():
                    "Records from logs that no rule here is for: 1\n        1  Setup\n"):
         equal("report: " + wanted + "in\n" + text, wanted in text, True)
     equal("report: the worst first", text.index("Worse") < text.index("Bad?"), True)
-    quiet = call(["--windows", folder({"r.yml": field("F: nothing", log=log)})], lines[: lines.index(b"\n") + 1])
+    quiet = call(["--windows", folder({"r.yml": field("F: nothing", log=log)})], lines[: lines.index(b"\n") + 1] + end(1))
     equal("report: no hit", (quiet.returncode, b"No rule hit. That a rule didn't hit doesn't mean" in quiet.stdout), (0, True))
 
 
-for part in (reading, meaning, refused, windows, could, logs, files, streams, report):
+for part in (reading, meaning, refused, seam, windows, could, logs, files, streams, report):
     part()
 print(checks, "checks of the program")

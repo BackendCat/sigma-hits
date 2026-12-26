@@ -1,0 +1,78 @@
+//! The boundary between successive runs of evtx --flat.
+
+use coilson::Json;
+use projection::Parts;
+
+pub struct End {
+    pub records: u64,
+    pub status: u8,
+}
+
+/// Called only for an object with the reserved name __end. Never match it as an event.
+pub fn end(event: &Json) -> Option<End> {
+    let Json::Object(fields) = event else { return None; };
+    let Json::String(name) = event.get("__end")? else { return None; };
+    let Json::Number(records) = event.get("records")? else { return None; };
+    let Json::Number(status) = event.get("status")? else { return None; };
+    if fields.len() != 3 || name != "evtx" {
+        return None;
+    }
+    Some(End { records: records.as_u64()?, status: status.as_str().parse::<u8>().ok()? })
+}
+
+pub struct Runs {
+    parts: Parts,
+    pub ends: usize,
+    problem: Option<String>,
+    /// First line for each nonzero status. Space stays bounded even in a long loop.
+    pub failures: Vec<(u8, usize)>,
+}
+
+impl Runs {
+    pub fn new() -> Runs {
+        Runs { parts: Parts::new(), ends: 0, problem: None, failures: Vec::new() }
+    }
+
+    pub fn record(&mut self) {
+        self.parts.record();
+    }
+
+    pub fn close(&mut self, line: usize, end: Option<End>) {
+        self.ends += 1;
+        let Some(end) = end else {
+            self.parts.close(None);
+            if self.problem.is_none() {
+                self.problem = Some(format!("invalid evtx end on line {line}"));
+            }
+            return;
+        };
+        let expected = end.records;
+        let count = self.parts.close(Some(expected));
+        if count != expected && self.problem.is_none() {
+            self.problem = Some(format!("evtx counted {expected} records on line {line}, received {count}"));
+        }
+        if end.status != 0 && !self.failures.iter().any(|(s, _)| *s == end.status) {
+            self.failures.push((end.status, line));
+        }
+    }
+
+    pub fn complete(&self) -> bool {
+        self.parts.complete() && self.failures.is_empty()
+    }
+
+    pub fn early(&self) -> Option<&str> {
+        if self.parts.complete() {
+            None
+        } else {
+            Some(self.problem.as_deref().unwrap_or("missing evtx end line"))
+        }
+    }
+}
+
+pub fn reason(status: u8) -> &'static str {
+    match status {
+        1 => "evtx found damage. Events may be missing or incomplete",
+        2 => "evtx failed. It could not finish reading the logs",
+        _ => "evtx reported an error. The log may be incomplete",
+    }
+}

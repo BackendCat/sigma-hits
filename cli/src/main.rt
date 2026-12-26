@@ -4,6 +4,7 @@
 #![dialect(Rust)]
 
 mod book;
+mod evtx;
 mod record;
 mod report;
 mod text;
@@ -30,7 +31,8 @@ usage: evtx --flat LOGS... | sigma-hits --windows [--json] RULES...
 RULES are rule files, or folders, in which every .yml and .yaml file is read. A record is one JSON object per line,
 without objects or arrays inside.
 
-  --windows   The records are Windows events. Each rule runs on the events that its logsource means.
+  --windows   Each rule sees the events of its log. Each evtx --flat run must end with its count and status.
+              You can join whole runs. A missing end, wrong count or evtx error adds 2 to the status.
   --log       The records are from this log, such as product=linux,service=auditd. Only rules for it run.
               PART is product, category or service.
   --any-log   Every rule runs on every record, whatever log it is meant for.
@@ -54,6 +56,13 @@ pub struct Totals {
     /// Events that the program in front marked, since it could not give them whole.
     pub partial: usize,
     pub whole: bool,
+    pub runs: Option<evtx::Runs>,
+}
+
+impl Totals {
+    fn complete(&self) -> bool {
+        self.whole && self.runs.as_ref().map_or(true, |runs| runs.complete())
+    }
 }
 
 fn main() -> u8 {
@@ -109,13 +118,14 @@ fn main() -> u8 {
         return wrong("no rules given");
     }
 
+    let runs = if matches!(&mode, Mode::Windows) { Some(evtx::Runs::new()) } else { None };
     let mut book = Book::new(mode);
     for path in paths {
         book.load(&path, 0);
     }
     let mut totals = Totals {
         lines: 0, bad: Vec::new(), bad_count: 0, first: String::new(), last: String::new(),
-        unasked: Vec::new(), partial: 0, whole: false,
+        unasked: Vec::new(), partial: 0, whole: false, runs,
     };
     totals.whole = stream(&mut book, &mut totals, json).is_some();
     let end = report::end(&book, &totals);
@@ -157,7 +167,7 @@ fn stream(book: &mut Book, totals: &mut Totals, json: bool) -> Option<()> {
         let n = io::read(0, &mut buf).ok()?;
         if n == 0 {
             if oversized || !line.is_empty() {
-                process(book, totals, json, &line, oversized)?;
+                process(book, totals, json, &line, oversized, false)?;
             }
             return Some(());
         }
@@ -168,7 +178,7 @@ fn stream(book: &mut Book, totals: &mut Totals, json: bool) -> Option<()> {
                 if !oversized {
                     line.extend_from_slice(&buf[start..i]);
                 }
-                process(book, totals, json, &line, oversized)?;
+                process(book, totals, json, &line, oversized, true)?;
                 line.clear();
                 oversized = false;
                 start = i + 1;
@@ -181,11 +191,21 @@ fn stream(book: &mut Book, totals: &mut Totals, json: bool) -> Option<()> {
     }
 }
 
-fn process(book: &mut Book, totals: &mut Totals, json: bool, raw: &[u8], oversized: bool) -> Option<()> {
+fn process(book: &mut Book, totals: &mut Totals, json: bool, raw: &[u8], oversized: bool, newline: bool) -> Option<()> {
     totals.lines += 1;
     let line = totals.lines;
-    let answer = if oversized { Err("over 4 MiB") } else { record::judge(raw, book) };
-    let seen = match answer {
+    let event = if oversized { Err("over 4 MiB") } else { record::read(raw) };
+    if let Some(runs) = &mut totals.runs {
+        if let Ok(value) = &event {
+            if value.get("__end").is_some() {
+                // evtx always writes LF. A cut just after the closing brace loses that byte.
+                runs.close(line, if newline { evtx::end(value) } else { None });
+                return Some(());
+            }
+        }
+        runs.record();
+    }
+    let seen = match event.and_then(|value| record::judge(value, book)) {
         Ok(seen) => seen,
         Err(reason) => {
             totals.bad_count += 1;

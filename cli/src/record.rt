@@ -24,11 +24,14 @@ pub struct Seen {
 /// The mark that evtx gives.
 pub const PARTIAL: &str = "__partial";
 
-pub fn judge(line: &[u8], book: &mut Book) -> Result<Seen, &'static str> {
+pub fn read(line: &[u8]) -> Result<Json, &'static str> {
     if !projection::flat(line) {
         return Err("a nested object or array, or over 256 fields");
     }
-    let mut event = strict::strict(line).ok_or("not JSON, not UTF-8, or a name occurs twice")?;
+    strict::strict(line).ok_or("not JSON, not UTF-8, or a name occurs twice")
+}
+
+pub fn judge(mut event: Json, book: &mut Book) -> Result<Seen, &'static str> {
     // Checks the whole record, also what no rule asks for.
     match projection::project(&event, &[], false) {
         projection::Record::BadShape => return Err("not a JSON object"),

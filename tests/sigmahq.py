@@ -20,7 +20,9 @@ REFUSED = re.compile("^regular expression on ")
 def run(rules, lines):
     done = subprocess.run([PROGRAM, "--windows", "--json", *rules], input=lines, capture_output=True)
     hits = collections.Counter(json.loads(line)["source"] for line in done.stdout.splitlines())
-    return done.returncode, hits, [json.loads(line) for line in done.stderr.splitlines()]
+    account = [json.loads(line) for line in done.stderr.splitlines()]
+    assert account[-1]["kind"] == "summary" and account[-1]["complete"], account[:1]
+    return done.returncode, hits, account
 
 
 def main(sigma, evtx):
@@ -52,7 +54,8 @@ def main(sigma, evtx):
             else:
                 wrong.append((str(rule), wanted, hits[str(rule)], status, fate))
 
-    status, hits, _ = run(sorted(sigma.glob("rules*")), b"".join(events))
+    status, hits, account = run(sorted(sigma.glob("rules*")), b"".join(events))
+    assert status == 1 and account[-1]["end_lines"] == len(events), account[-1]
     for rule, wanted in wanted_hits.items():
         if hits[rule] < wanted:
             wrong.append((rule, "with all rules", wanted, hits[rule]))

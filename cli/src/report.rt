@@ -1,6 +1,6 @@
 //! What became of the rules, for people and for programs.
 
-use super::Totals;
+use super::{Totals, evtx};
 use super::book::{Book, Mode, Rule, State, level};
 use super::text::{counted, quote, shown};
 use rules::Level;
@@ -72,11 +72,25 @@ fn idle(book: &Book) -> bool {
 /// The status.
 pub fn end(book: &Book, totals: &Totals) -> u8 {
     let refused = if refused(book) > 0 { 1 } else { 0 };
-    if !totals.whole || totals.bad_count > 0 || idle(book) { refused | 2 } else { refused }
+    if !totals.complete() || totals.bad_count > 0 || idle(book) { refused | 2 } else { refused }
 }
+
+const EARLY: &str = "The log ended early. Nothing can be said about the rest.";
 
 pub fn json(book: &Book, totals: &Totals, status: u8) -> String {
     let mut out = String::new();
+    let mut extra = String::new();
+    if let Some(runs) = &totals.runs {
+        if let Some(why) = runs.early() {
+            let reason = quote(&format!("{EARLY} {why}"));
+            out.push_str(&format!("{{\"kind\":\"evtx_error\",\"reason\":{reason}}}\n"));
+        }
+        for &(code, line) in &runs.failures {
+            let reason = quote(evtx::reason(code));
+            out.push_str(&format!("{{\"kind\":\"evtx_error\",\"line\":{line},\"status\":{code},\"reason\":{reason}}}\n"));
+        }
+        extra = format!(",\"end_lines\":{}", runs.ends);
+    }
     let fates = fates(book);
     let mut hits = 0;
     for i in 0..book.rules.len() {
@@ -112,10 +126,10 @@ pub fn json(book: &Book, totals: &Totals, status: u8) -> String {
         out.push_str(&format!("{{\"kind\":\"no_rule\",\"channel\":{},\"records\":{count}}}\n", quote(channel)));
     }
     out.push_str(&format!(
-        "{{\"kind\":\"summary\",\"rules\":{},\"ran\":{},\"could_not_hit\":{},\"no_record\":{},\"other_log\":{},\"refused\":{},\"left_out_files\":{},\"lines\":{},\"record_errors\":{},\"partial\":{},\"hits\":{hits},\"complete\":{},\"status\":{status}}}\n",
+        "{{\"kind\":\"summary\",\"rules\":{},\"ran\":{},\"could_not_hit\":{},\"no_record\":{},\"other_log\":{},\"refused\":{},\"left_out_files\":{},\"lines\":{}{extra},\"record_errors\":{},\"partial\":{},\"hits\":{hits},\"complete\":{},\"status\":{status}}}\n",
         book.rules.len(), count(&fates, Fate::Ran), count(&fates, Fate::CouldNotHit), count(&fates, Fate::NoRecord),
         count(&fates, Fate::Other), count(&fates, Fate::Refused), book.left_out, totals.lines, totals.bad_count, totals.partial,
-        totals.whole
+        totals.complete()
     ));
     out
 }
@@ -134,6 +148,16 @@ fn moment(time: &str) -> String {
 
 pub fn text(book: &Book, totals: &Totals) -> String {
     let mut out = String::new();
+    let mut read = totals.lines - totals.bad_count;
+    if let Some(runs) = &totals.runs {
+        read -= runs.ends;
+        if let Some(why) = runs.early() {
+            out.push_str(&format!("{EARLY} ({why})\n"));
+        }
+        for &(code, line) in &runs.failures {
+            out.push_str(&format!("{} (evtx status {code} on line {line})\n", evtx::reason(code)));
+        }
+    }
     let mut hit = Vec::new();
     for which in LEVELS {
         let mut rules: Vec<&Rule> = book.rules.iter().filter(|r| r.level == which && r.hits.count > 0).collect();
@@ -146,7 +170,6 @@ pub fn text(book: &Book, totals: &Totals) -> String {
         }
     }
 
-    let read = totals.lines - totals.bad_count;
     if !hit.is_empty() {
         out.push_str(&format!("Hits by level: {}\n", hit.join(", ")));
     }
@@ -186,7 +209,9 @@ pub fn text(book: &Book, totals: &Totals) -> String {
     } else if idle(book) {
         out.push_str("No rule here could run on these records, so nothing was checked.\n");
     } else {
-        out.push_str(if hit.is_empty() { "No rule hit. " } else { "" });
+        if hit.is_empty() && (totals.runs.is_none() || totals.complete()) {
+            out.push_str("No rule hit. ");
+        }
         out.push_str("That a rule didn't hit doesn't mean that nothing happened: only the rules that ran were looked for,\n");
         out.push_str("and only in these records. --json gives every hit with its record, and what became of each rule.\n");
     }
