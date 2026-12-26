@@ -1,0 +1,11 @@
+--- a/document/src/lib.rt
++++ b/document/src/lib.rt
+@@ -130,7 +130,7 @@
+             Some(Event::Leaf(l, c, plain, word)) => {
+                 let at = self.at(l, c);
+                 let value = string(word, at)?;
+-                let kind = if plain { Kind::Plain(value) } else { Kind::Text(value) };
++                let kind = if plain || true { Kind::Plain(value) } else { Kind::Text(value) };
+                 Ok(Node { at, kind })
+             }
+             Some(Event::Open(l, c, true)) => {

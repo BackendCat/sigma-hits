@@ -52,6 +52,8 @@ def run(source, lines, mode=("--any-log",)):
     rules = [row for row in account if row["kind"] == "rule"]
     assert account[-1]["kind"] == "summary" and account[-1]["status"] == done.returncode
     assert account[-1]["hits"] == len(hits) == sum(row.get("hits", 0) for row in rules)
+    # A rule that hit is never among those that could not.
+    assert all(row["fate"] == "ran" for row in rules if row.get("hits")), rules
     return done.returncode, hits, rules, account
 
 
