@@ -76,13 +76,15 @@ Check `status` too. A complete stream can still contain records that sigma-hits 
 
 ## Records from elsewhere
 
-A record is one line with one JSON object. Allow at most 256 fields and 4 MiB including LF if present. Each name must be unique. Values are text, booleans, null or integers of at most 128 characters including a minus sign. This turns
-objects within objects into fields such as `userIdentity.type`, as rules for cloud logs name them, and fractions into text:
+Send one JSON object per line, up to 256 unique fields and 4 MiB including LF.
+Use text, booleans, null or integers up to 128 characters including any minus sign.
+This filter flattens nested fields, stringifies numbers and drops empty arrays and objects.
 
 <!-- flatten -->
 ```bash
 jq -c '. as $all | [paths(type != "object" and type != "array") as $path |
-  {($path | map(tostring) | join(".")): ($all | getpath($path) | if type == "number" then tostring else . end)}] | add // {}'
+  {($path | map(tostring) | join(".")): ($all | getpath($path) | if type == "number" then tostring else . end)}] |
+  if group_by(keys[0]) | any(length>1) then error("duplicate path") else add // {} end'
 ```
 
 Elements of a list get names such as `answers.0`.
