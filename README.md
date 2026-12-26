@@ -100,13 +100,13 @@ Two high rules need the site's list of domain controllers.
 
 ## Hits as data
 
-`--json` writes each hit with its record. This Bash pipeline lists serious hits in time order.
+Use lowercase levels. A missing or unknown level becomes `no level` and stops this timeline.
 
 <!-- timeline -->
 ```bash
 set -o pipefail
 evtx --flat Logs | sigma-hits --windows --json sigma/rules/windows 2> rules.jsonl |
-  jq -r 'select(.level == "critical" or .level == "high") |
+  jq -r 'if .level=="no level" then error(.source) else select(.level=="critical" or .level=="high") end |
     [.record.TimeCreated_SystemTime, .title, (.record.CommandLine // "" | gsub("\\p{C}"; "?"))] | @tsv' | sort
 ```
 

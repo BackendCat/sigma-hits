@@ -50,7 +50,7 @@ literal also takes at most linear work in text length times expression size.
 |---|---|---|
 | A rule that is listed as COULD NOT HIT can't hit any record whose fields are missing or empty where they were so in all records of its log. | proof, and tests that the program notes these fields rightly | `could`: `sound`; `could_is_sound`; `could` |
 | Each rule of each file that was named gets exactly one fate, and one that is refused has its file, line and reason. | tests | `files`, `refused`, `reading`, `authors` (terminal and JSON) |
-| A part of a rule that isn't understood leads to a refusal, never to a guess. | proof for keys that stand twice, else tests | [grammar/src/lib.rt](../grammar/src/lib.rt): `seen`; `refused`; [tests/damage.py](../tests/damage.py) |
+| Unsupported detections are refused when checked. Unknown levels become `no level`. | proof for keys that stand twice, else tests | [grammar/src/lib.rt](../grammar/src/lib.rt): `seen`; `refused`; [tests/damage.py](../tests/damage.py) |
 | A YAML file is read as PyYAML reads it, or refused. | tests: 3,807 public files, and 22,842 with damage. A tab behind the indentation is read here and refused there | [tests/trees.py](../tests/trees.py), [tests/damage.py](../tests/damage.py) |
 | The status is 0 only if some rule had a record to look at. | tests | `streams`, `case` |
 | The report counts skipped files and groups events seen by no log-specific rule by channel. | tests | `files`, `report` |

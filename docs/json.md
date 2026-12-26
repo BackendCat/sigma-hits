@@ -39,7 +39,7 @@ Use `set -o pipefail` in Bash to catch errors in other stages of a pipeline.
 |---|---|
 | `rule` | The number of the rule, from 1, in the order in which rules were read |
 | `source` | Its file, with `#2` and so on if the file holds several |
-| `id`, `title`, `author`, `level`, `logsource` | From the rule. `id` is `source` if it has none. `level` is `critical`, `high`, `medium`, `low`, `info` or `no level`. `logsource` is as in `windows/process_creation` |
+| `id`, `title`, `author`, `level`, `logsource` | From the rule. `id` is `source` if it has none. Use `critical`, `high`, `medium`, `low` or `info`. Anything else gives `no level`. `logsource` is as in `windows/process_creation` |
 | `line` | The line of the record in the input |
 | `record` | The record, byte for byte as it came |
 
