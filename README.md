@@ -47,7 +47,7 @@ With `--windows`, each `evtx --flat` run must [end with its count and status](do
 The proved build is for x86-64 Linux with AVX2.
 [Mac, ARM Linux and older PCs](docs/portable.md) have optional `-unproved` downloads.
 Unproved means this build lacks Rattle's compiler proof.
-For these files set `file` as in [Download and check](docs/portable.md#download-and-check), then run
+Sign in with `gh auth login`. Set `file` as in [Download and check](docs/portable.md#download-and-check), then run
 `gh attestation verify "$file" --repo BackendCat/sigma-hits --source-ref refs/tags/v0.3.0 --signer-workflow BackendCat/sigma-hits/.github/workflows/unproved.yml`.
 
 ### Proved build
@@ -73,7 +73,7 @@ The status is 1 because 9 rules were refused. To install both programs:
 sudo install evtx-0.2.1-linux-x86_64/evtx sigma-hits-0.3.0-linux-x86_64/sigma-hits /usr/local/bin/
 ```
 
-Check the build with `gh attestation verify sigma-hits-0.3.0-linux-x86_64.tar.gz --repo BackendCat/sigma-hits`.
+After `gh auth login`, run `gh attestation verify sigma-hits-0.3.0-linux-x86_64.tar.gz --repo BackendCat/sigma-hits`.
 
 ## What the report tells you
 

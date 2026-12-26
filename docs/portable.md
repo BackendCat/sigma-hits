@@ -14,10 +14,8 @@ A release may have only the proved archive.
 
 ## Download and check
 
-Try a rule and one matching input.
-
-Start in an empty folder. Use [GitHub CLI](https://cli.github.com/) for
-the attestation. On a Mac, `uname -m` prints `arm64` on Apple silicon
+In an empty folder, sign into [GitHub CLI](https://cli.github.com/) with `gh auth login`.
+On a Mac, `uname -m` prints `arm64` on Apple silicon
 or `x86_64` on Intel or under Rosetta. On Linux set `platform` to
 `linux-arm64` or `linux-x86_64-old` instead and use `sha256sum -c`.
 
