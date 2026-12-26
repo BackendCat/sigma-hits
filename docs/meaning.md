@@ -123,7 +123,7 @@ looked for inside each text of the record, but not in names of fields, nor in `_
 | `windash` | `-`, `/` and three longer dashes are the same everywhere in the text |
 | `cidr` | An address in this block, IPv4 or IPv6. A field that is no address fails |
 | `fieldref`, `fieldref\|contains` | Compares two fields of the record |
-| `base64\|contains`, `base64offset\|contains`, with `wide` or `utf16le` before them | Looks for the encoded text |
+| `base64\|contains`, `base64offset\|contains` | Only the latter allows `wide` or `utf16le` first |
 | `re` with `i`, `m`, `s` or `all` | [Search for a regular expression](#regular-expressions) |
 
 All others are refused, as are these in other combinations.
