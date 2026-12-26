@@ -1,0 +1,11 @@
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -304,7 +304,7 @@
+ {
+     for word in words {
+         let hit = match pattern {
+-            Pattern::Regular(_, _, _, _) => matches_text(pattern, &word.1),
++            Pattern::Regular(_, _, _, _) => matches_text(pattern, &word.0),
+             _ => matches_text(pattern, &word.0),
+         };
+         if hit {

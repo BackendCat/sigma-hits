@@ -1,0 +1,11 @@
+--- a/rules/src/regex/lower.rt
++++ b/rules/src/regex/lower.rt
+@@ -182,7 +182,7 @@
+ fn necessary(node: &Expr, best: &mut Vec<u32>) {
+     match node {
+         Expr::Choice(arms) if arms.len() == 1 => necessary(&arms[0], best),
+-        Expr::Repeat(child, lo, _) if *lo > 0 => necessary(child, best),
++        Expr::Repeat(child, lo, _) if *lo < 1001 => necessary(child, best),
+         Expr::Sequence(items) => {
+             let mut run = Vec::new();
+             for item in items {

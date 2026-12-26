@@ -1,0 +1,11 @@
+--- a/rules/src/regex.rt
++++ b/rules/src/regex.rt
+@@ -184,7 +184,7 @@
+             '[' => self.brackets(),
+             '^' => Ok(Expr::Assertion(Gate::Start(self.lines))),
+             '$' => Ok(Expr::Assertion(Gate::End(self.lines))),
+-            '.' => Ok(Expr::Class(true, if self.dot_all { Vec::new() } else { vec![(10, 10)] })),
++            '.' => Ok(Expr::Class(true, if !self.dot_all { Vec::new() } else { vec![(10, 10)] })),
+             '*' | '+' | '?' | '{' => Err("repeat without atom or stacked repeat"),
+             '}' => Err("unmatched delimiter"),
+             '\\' if self.eat("b") => Ok(Expr::Assertion(Gate::Border(true))),

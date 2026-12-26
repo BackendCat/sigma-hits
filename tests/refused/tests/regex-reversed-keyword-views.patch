@@ -1,0 +1,11 @@
+--- a/cli/src/record.rt
++++ b/cli/src/record.rt
+@@ -121,7 +121,7 @@
+     }
+     let mut words = Vec::new();
+     for text in texts {
+-        words.push((symbols(&text, false, false), symbols(&text, true, false)));
++        words.push((symbols(&text, true, false), symbols(&text, false, false)));
+     }
+     group.records += 1;
+     let (count, indices) = check(&group.plans, &fields, &words);

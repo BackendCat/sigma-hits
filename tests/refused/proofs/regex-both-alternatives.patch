@@ -1,0 +1,11 @@
+--- a/src/search.rt
++++ b/src/search.rt
+@@ -39,7 +39,7 @@
+     match gate {
+         Gate::Always => true,
+         Gate::Never => false,
+-        Gate::Join(a, b) => super::bit(here, *a) || super::bit(here, *b),
++        Gate::Join(a, b) => super::bit(here, *a) && super::bit(here, *b),
+         Gate::Meet(a, b) => super::bit(here, *a) && super::bit(here, *b),
+         Gate::Take(a, neg, ranges) => super::bit(old, *a) && in_class(ranges, prev) != *neg,
+         Gate::Start(lines) => prev == 1114112 || (*lines && prev == 10),

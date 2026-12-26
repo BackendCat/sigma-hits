@@ -1,0 +1,11 @@
+--- a/rules/src/regex/lower.rt
++++ b/rules/src/regex/lower.rt
+@@ -129,7 +129,7 @@
+                 let mut group = self.part(Link::Empty, NONE, EVERY, 0)?;
+                 for i in 0..hi.unwrap_or(*lo + 1) {
+                     let mut next = self.expand(body)?;
+-                    if i >= *lo {
++                    if i > *lo {
+                         if hi.is_none() {
+                             next = self.part(Link::Again(next), next.end, EVERY, 0)?;
+                         } else {

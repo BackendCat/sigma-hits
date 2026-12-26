@@ -1,0 +1,9 @@
+--- a/src/search.rt
++++ b/src/search.rt
+@@ -74,5 +74,5 @@
+         old = here;
+         prev = ch;
+     }
+-    super::bit(&fill(code, &old, prev, 1114112, scratch), goal)
++    super::bit(&fill(code, &old, prev, 10, scratch), goal)
+ }

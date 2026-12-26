@@ -1,0 +1,11 @@
+--- a/rules/src/lib.rt
++++ b/rules/src/lib.rt
+@@ -296,7 +296,7 @@
+             self.keywords = true;
+             None
+         } else {
+-            Some(self.slot(name, true, false, false))
++            Some(self.slot(name, false, false, false))
+         };
+ 
+         let mut terms = Vec::new();
