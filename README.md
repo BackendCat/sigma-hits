@@ -11,21 +11,21 @@ Use [evtx](https://github.com/BackendCat/evtx) with [SigmaHQ's rules](https://gi
 
 ## Example
 
-`Logs` is a copy of `C:\Windows\System32\winevt\Logs`. Here it holds one file, [a Sysmon log from SigmaHQ's tests](https://github.com/SigmaHQ/sigma/tree/7e5653f/regression_data/rules/windows/process_creation/proc_creation_win_certutil_download).
+`Logs` is a copy of `C:\Windows\System32\winevt\Logs`. Here it holds one file, [a Sysmon log from SigmaHQ's tests](https://github.com/SigmaHQ/sigma/tree/7e5653f/regression_data/rules/windows/process_creation/proc_creation_win_certutil_download). evtx writes its own summary to `evtx.txt`.
 
-<!-- script -->
-```bash
-evtx --flat Logs | sigma-hits --windows sigma/rules/windows
-```
-
-<!-- output -->
+<!-- output of the next script -->
 ```text
+$ evtx --flat Logs 2> evtx.txt | sigma-hits --windows sigma/rules/windows
 high      Suspicious File Downloaded From File-Sharing Website Via Certutil.EXE
           1 record, 2025-10-25 17:02:36
           first: ar-win-dc.attackrange.local, Logs/Sysmon.evtx, record 11537869, line 1
           rule: sigma/rules/windows/process_creation/proc_creation_win_certutil_download_file_sharing_domains.yml
 
-...
+medium    Suspicious Download Via Certutil.EXE
+          1 record, 2025-10-25 17:02:36
+          first: ar-win-dc.attackrange.local, Logs/Sysmon.evtx, record 11537869, line 1
+          rule: sigma/rules/windows/process_creation/proc_creation_win_certutil_download.yml
+
 Hits by level: 1 high, 1 medium
 
 Records: 1 read, 2025-10-25 17:02:36 to 2025-10-25 17:02:36 UTC
@@ -36,34 +36,31 @@ Rules: 2426
         205  windows/registry_set: Microsoft-Windows-Sysmon/Operational event 13
         161  windows/file_event: Microsoft-Windows-Sysmon/Operational event 11
 ...
-  88 REFUSED, which did not run, 59 of them critical or high
-        77  regular expression
-...
-That a rule didn't hit doesn't mean that nothing happened: only the rules that ran were looked for,
-and only in these records. --json gives every hit with its record, and what became of each rule.
 ```
 
 With `--windows`, each `evtx --flat` run must [end with its count and status](docs/json.md#windows-input). You can join complete runs. A missing end, wrong count or evtx error puts a warning first. You still see hits from the events received.
 
 ## Install
 
-For x86-64 Linux.
+For x86-64 Linux. In an empty folder, this gives the answer above:
+
+<!-- script -->
+```bash
+mkdir Logs sigma &&
+  curl -fLO "https://github.com/BackendCat/evtx/releases/download/v0.1.0/evtx-0.1.0-linux-x86_64.tar.gz{,.sha256}" &&
+  curl -fLO "https://github.com/BackendCat/sigma-hits/releases/download/v0.1.0/sigma-hits-0.1.0-linux-x86_64.tar.gz{,.sha256}" &&
+  sha256sum -c *.sha256 && tar -xf evtx-0.1.0-linux-x86_64.tar.gz && tar -xf sigma-hits-0.1.0-linux-x86_64.tar.gz &&
+  curl -fLo Logs/Sysmon.evtx https://raw.githubusercontent.com/SigmaHQ/sigma/7e5653f48a85fd2e12f79f2ead7451776e49dce0/regression_data/rules/windows/process_creation/proc_creation_win_certutil_download/19b08b1c-861d-4e75-a1ef-ea0c1baf202b.evtx &&
+  curl -fL https://github.com/SigmaHQ/sigma/archive/7e5653f48a85fd2e12f79f2ead7451776e49dce0.tar.gz | tar -xz --strip-components=1 -C sigma &&
+  PATH=$PWD/evtx-0.1.0-linux-x86_64:$PWD/sigma-hits-0.1.0-linux-x86_64:$PATH &&
+  evtx --flat Logs 2> evtx.txt | sigma-hits --windows sigma/rules/windows
+```
+<!-- status 1 -->
+
+The status is 1 because 88 rules were refused. To install both programs:
 
 ```sh
-(
-  set -e
-  install_release() {
-    file=${2##*/}
-    curl -fLO "$2"
-    curl -fLO "$2.sha256"
-    sha256sum -c "$file.sha256"
-    tar -xf "$file"
-    sudo install "${file%.tar.gz}/$1" /usr/local/bin/
-  }
-  install_release evtx https://github.com/BackendCat/evtx/releases/download/v0.1.0/evtx-0.1.0-linux-x86_64.tar.gz
-  install_release sigma-hits https://github.com/BackendCat/sigma-hits/releases/download/v0.1.0/sigma-hits-0.1.0-linux-x86_64.tar.gz
-  git clone --depth 1 https://github.com/SigmaHQ/sigma
-)
+sudo install evtx-0.1.0-linux-x86_64/evtx sigma-hits-0.1.0-linux-x86_64/sigma-hits /usr/local/bin/
 ```
 
 Check the build with `gh attestation verify sigma-hits-0.1.0-linux-x86_64.tar.gz --repo BackendCat/sigma-hits`.

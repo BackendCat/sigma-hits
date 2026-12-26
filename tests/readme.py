@@ -1,4 +1,4 @@
-"""Runs the commands of README.md and docs/json.md, and compares the output that the README shows. Needs jq.
+"""Runs the commands of README.md and docs/json.md without its downloads, and compares the output that the README shows. Needs jq.
 
 Usage: readme.py SIGMA EVTX, where SIGMA is a checkout of github.com/SigmaHQ/sigma at 7e5653f, and EVTX the program that reads the logs.
 """
@@ -37,12 +37,11 @@ with tempfile.TemporaryDirectory() as name:
     [log] = (sigma / LOG).glob("*.evtx")
     shutil.copy(log, folder / "Logs/Sysmon.evtx")
 
-    done = shell(block("README.md", "script"), folder)
+    call, shown = re.fullmatch(r"\$ (.*?\n)(.*)\.\.\.\n", block("README.md", "output of the next script"), re.DOTALL).groups()
+    assert block("README.md", "script").endswith("  " + call), f"README.md installs, and then doesn't run this:\n{call}"
+    done = shell(call, folder)
     assert done.returncode == 1, done
-    at = 0
-    for part in block("README.md", "output").split("...\n"):
-        assert part in done.stdout[at:], f"README.md shows this, and it isn't so:\n{part}\n{done.stdout}"
-        at = done.stdout.index(part, at) + len(part)
+    assert done.stdout.startswith(shown), f"README.md shows this, and it isn't so:\n{shown}\n{done.stdout}"
 
     done = shell(block("README.md", "timeline"), folder)
     assert done.stdout.count("\n") == 1 and "certutil" in done.stdout and "2025-10-25T17:02:36" in done.stdout, done
