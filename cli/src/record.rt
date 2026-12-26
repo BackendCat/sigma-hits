@@ -49,16 +49,18 @@ pub fn judge(line: &[u8], book: &mut Book) -> Result<Seen, &'static str> {
     windows::add_names(&mut event);
     let mut asked = false;
     for group in &mut book.groups {
-        let fit = match &group.events {
-            Some(events) => events.fit(&origin),
-            None => Fit::AsItIs,
-        };
+        let Some(events) = &group.events else { continue; };
+        if group.plans.is_empty() {
+            continue;
+        }
+        let fit = events.fit(&origin);
+        let named = events.named();
         match fit {
             Fit::No => continue,
             Fit::AsItIs => ask(&event, group, &mut seen.hits)?,
             Fit::AsProcess => ask(&windows::as_process(&event), group, &mut seen.hits)?,
         }
-        asked = true;
+        asked = asked || named;
     }
     if !asked {
         seen.unasked = Some(origin.channel);

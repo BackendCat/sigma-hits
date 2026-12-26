@@ -64,11 +64,15 @@ fn refused(book: &Book) -> usize {
     book.rules.iter().filter(|rule| matches!(&rule.state, State::Refused(_))).count()
 }
 
+/// Whether no rule at all had a record to look at.
+fn idle(book: &Book) -> bool {
+    !book.groups.iter().any(|group| group.records > 0 && !group.plans.is_empty())
+}
+
 /// The status.
 pub fn end(book: &Book, totals: &Totals) -> u8 {
     let refused = if refused(book) > 0 { 1 } else { 0 };
-    let nothing = totals.lines == totals.bad_count || book.groups.is_empty();
-    if !totals.whole || totals.bad_count > 0 || nothing { refused | 2 } else { refused }
+    if !totals.whole || totals.bad_count > 0 || idle(book) { refused | 2 } else { refused }
 }
 
 pub fn json(book: &Book, totals: &Totals, status: u8) -> String {
@@ -173,8 +177,8 @@ pub fn text(book: &Book, totals: &Totals) -> String {
     out.push('\n');
     if read == 0 {
         out.push_str("There was no record, so nothing was checked. Did the program that reads the log fail?\n");
-    } else if book.groups.is_empty() {
-        out.push_str("No rule is for these records, so nothing was checked.\n");
+    } else if idle(book) {
+        out.push_str("No rule here could run on these records, so nothing was checked.\n");
     } else {
         out.push_str(if hit.is_empty() { "No rule hit. " } else { "" });
         out.push_str("That a rule didn't hit doesn't mean that nothing happened: only the rules that ran were looked for,\n");
@@ -268,7 +272,15 @@ fn rules_text(out: &mut String, book: &Book) {
     for i in 0..book.rules.len() {
         let rule = &book.rules[i];
         match fates[i] {
-            Fate::NoRecord => logs.add(&rule.log, rule.level),
+            Fate::NoRecord => {
+                let mut name = rule.log.clone();
+                if let State::Taken(group, _) = &rule.state {
+                    if let Some(events) = &book.groups[*group].events {
+                        name = format!("{name}: {}", events.text());
+                    }
+                }
+                logs.add(&name, rule.level);
+            }
             Fate::CouldNotHit => fields.add(&missing(book, rule).join(", "), rule.level),
             Fate::Refused => {
                 if let State::Refused(problem) = &rule.state {
@@ -286,8 +298,8 @@ fn rules_text(out: &mut String, book: &Book) {
     line(Fate::Ran, "ran on every record of their log", None, "");
     line(Fate::NoRecord, "had NO RECORD of their log here", Some(logs), "for other logs");
     line(Fate::CouldNotHit, "COULD NOT HIT, since no record had the fields they need", Some(fields), "other fields");
-    line(Fate::Refused, "were REFUSED and did not run", Some(reasons), "for other reasons");
-    let what = if matches!(&book.mode, Mode::Windows) { "are not for Windows" } else { "are for other logs" };
+    line(Fate::Refused, "REFUSED, which did not run", Some(reasons), "for other reasons");
+    let what = if matches!(&book.mode, Mode::Windows) { "not for Windows" } else { "for other logs" };
     line(Fate::Other, what, Some(others), "others");
 }
 
@@ -301,7 +313,7 @@ fn unasked_text(out: &mut String, totals: &Totals) {
     for (_, count) in &channels {
         all += count;
     }
-    out.push_str(&format!("\nNo rule was for {} of these records:\n", all));
+    out.push_str(&format!("\nRecords from logs that no rule here is for: {all}\n"));
     let mut rest = 0;
     for i in 0..channels.len() {
         let (name, count) = &channels[i];

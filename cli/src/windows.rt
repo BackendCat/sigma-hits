@@ -62,7 +62,7 @@ const CATEGORIES: [Category; 35] = [
     Category { name: "ps_script", ids: &["4104"], channels: &[POWERSHELL, POWERSHELL_7] },
 ];
 
-const SERVICES: [Service; 51] = [
+const SERVICES: [Service; 49] = [
     Service { name: "application", channels: &["Application"] },
     Service { name: "application-experience", channels: &[
         "Microsoft-Windows-Application-Experience/Program-Telemetry",
@@ -158,12 +158,12 @@ const SERVICES: [Service; 51] = [
     ] },
     Service { name: "smbclient-connectivity", channels: &["Microsoft-Windows-SmbClient/Connectivity"] },
     Service { name: "smbserver-connectivity", channels: &["Microsoft-Windows-SMBServer/Connectivity"] },
-    Service { name: "smbserver-security", channels: &["Microsoft-Windows-SMBServer/Security"] },
-    Service { name: "smbserver-audit", channels: &["Microsoft-Windows-SMBServer/Audit"] },
 ];
 
 /// The events of a rule's log: those of one of these channels, if the list isn't empty, with one of these IDs, likewise.
 pub struct Events {
+    /// The first channel as Windows writes it, for people.
+    shown: &'static str,
     channels: Vec<String>,
     ids: &'static [&'static str],
     /// How EventType begins. Sysmon has one ID for a key that is made and for one that is deleted.
@@ -189,7 +189,7 @@ pub fn events(log: &Log) -> Choice {
     if !named && !log.product.is_empty() {
         return Choice::Other;
     }
-    let mut events = Events { channels: Vec::new(), ids: &[], event_type: "", audit: false };
+    let mut events = Events { shown: "", channels: Vec::new(), ids: &[], event_type: "", audit: false };
     if !log.service.is_empty() {
         let name = lowered(&log.service);
         let Some(service) = SERVICES.iter().find(|service| service.name == name) else {
@@ -198,6 +198,7 @@ pub fn events(log: &Log) -> Choice {
         for channel in service.channels {
             events.channels.push(plain(channel));
         }
+        events.shown = service.channels[0];
     }
     if !log.category.is_empty() {
         let name = lowered(&log.category);
@@ -219,6 +220,7 @@ pub fn events(log: &Log) -> Choice {
         if channels.is_empty() && !events.audit {
             return Choice::Refused(format!("service {} has no {name} events", log.service));
         }
+        events.shown = category.channels[0];
         events.channels = channels;
         events.ids = category.ids;
         events.event_type = match name.as_str() {
@@ -263,6 +265,21 @@ fn text(event: &Json, name: &str) -> String {
 }
 
 impl Events {
+    /// Whether these are the events of one log, and not all there are.
+    pub fn named(&self) -> bool {
+        !self.shown.is_empty()
+    }
+
+    /// Where a person would look for these events.
+    pub fn text(&self) -> String {
+        if self.ids.is_empty() {
+            return String::from(self.shown);
+        }
+        let events = if self.ids.len() == 1 { "event" } else { "events" };
+        let audit = if self.audit { ", or Security event 4688" } else { "" };
+        format!("{} {events} {}{audit}", self.shown, self.ids.join(", "))
+    }
+
     pub fn fit(&self, origin: &Origin) -> Fit {
         if self.audit && origin.plain == "security" && origin.id == "4688" {
             return Fit::AsProcess;

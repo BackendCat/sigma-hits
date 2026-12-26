@@ -39,7 +39,7 @@ without objects or arrays inside.
 
 Status, added up: 0  Every rule for these records ran on all of them, or could not hit.
                   1  Rules were refused.
-                  2  Records could not be read, there were none, no rule is for them, or the call is wrong.
+                  2  Records could not be read, there were none, no rule could run on them, or the call is wrong.
 A hit doesn't change the status. No hit doesn't mean that nothing happened: the report says what wasn't looked for.
 ";
 
