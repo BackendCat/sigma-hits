@@ -1,0 +1,102 @@
+name: Optional unproved archives
+
+# This tag workflow waits for the proved draft. release.yml never waits for it.
+on:
+  push:
+    tags: ["v*"]
+
+permissions: {}
+
+jobs:
+  tag-reference:
+    if: github.ref_type == 'tag' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 95
+    permissions:
+      actions: read
+      contents: read
+    steps:
+      - uses: BackendCat/rattle-prebuilt/portable/reference@c6fa6fa9b64bf396f3f2ada93b5979e59d411c9e
+        with:
+          token: ${{ github.token }}
+
+  # These jobs begin only after the proved draft exists.
+  answers:
+    needs: tag-reference
+    if: github.event_name == 'push' && github.ref_type == 'tag' && !github.event.deleted
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: BackendCat/rattle-prebuilt/portable@c6fa6fa9b64bf396f3f2ada93b5979e59d411c9e
+        with:
+          app: sigma-hits
+
+  native:
+    needs: answers
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-24.04-arm
+            target: aarch64-unknown-linux-musl
+          - os: macos-15
+            target: aarch64-apple-darwin
+          - os: macos-15-intel
+            target: x86_64-apple-darwin
+          - os: ubuntu-24.04
+            target: x86_64-unknown-linux-musl
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: BackendCat/rattle-prebuilt/portable@c6fa6fa9b64bf396f3f2ada93b5979e59d411c9e
+        with:
+          app: sigma-hits
+          target: ${{ matrix.target }}
+
+  attest-extras:
+    needs: native
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      digest: ${{ steps.check.outputs.digest }}
+    steps:
+      - id: check
+        uses: BackendCat/rattle-prebuilt/portable/gate@c6fa6fa9b64bf396f3f2ada93b5979e59d411c9e
+        with:
+          name: sigma-hits
+          token: ${{ github.token }}
+      - uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6
+        with:
+          subject-path: "checked/*-unproved.tar.gz"
+
+  attach-extras:
+    needs: attest-extras
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - id: check
+        uses: BackendCat/rattle-prebuilt/portable/gate@c6fa6fa9b64bf396f3f2ada93b5979e59d411c9e
+        with:
+          name: sigma-hits
+          token: ${{ github.token }}
+          draft: 'yes'
+      - name: Attach only the signed bytes to the existing draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SIGNED: ${{ needs.attest-extras.outputs.digest }}
+          CHECKED: ${{ steps.check.outputs.digest }}
+        run: |
+          set -eu
+          [[ -n $SIGNED && $SIGNED == "$CHECKED" ]]
+          gh release upload "$GITHUB_REF_NAME" checked/*.tar.gz checked/*.sha256
