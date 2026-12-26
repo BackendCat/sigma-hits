@@ -11,7 +11,8 @@ pub use transform::address;
 use document::{At, Entry, Kind, Node, Parsed};
 use sigma::{Plan, Probe, Rule};
 use atom::{Atom, resolve};
-pub use text::{View, integer, symbols};
+pub use text::symbols;
+pub use projection::{View, integer};
 
 pub struct Accepted {
     pub title: String,

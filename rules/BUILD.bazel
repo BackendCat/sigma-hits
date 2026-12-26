@@ -5,6 +5,7 @@ rattle_library(
     visibility = ["//visibility:public"],
     deps = [
         "//document",
+        "//projection",
         "//:sigma",
         "@rattle//library/std",
     ],

@@ -4,12 +4,6 @@ use super::fold::FOLDS;
 const MANY: u32 = 0x110001;
 const ONE: u32 = 0x110000;
 
-pub struct View {
-    pub name: String,
-    pub cased: bool,
-    pub windash: bool,
-    pub network: bool,
-}
 
 pub fn symbols(text: &str, cased: bool, windash: bool) -> Vec<u32> {
     let mut out = Vec::with_capacity(text.len());
@@ -96,13 +90,4 @@ fn star(tokens: &mut Vec<u32>) {
     if !tokens.ends_with(&[MANY]) {
         tokens.push(MANY);
     }
-}
-
-pub fn integer(text: &str) -> Vec<u32> {
-    let mut value = vec![2u32];
-    let digits = if text == "-0" { "0" } else { text };
-    for byte in digits.bytes() {
-        value.push(byte as u32);
-    }
-    value
 }

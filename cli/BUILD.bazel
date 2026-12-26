@@ -6,6 +6,7 @@ rattle_binary(
     deps = [
         "//:sigma",
         "//document",
+        "//projection",
         "//rules",
         "//strict",
         "@matrix_client//third_party/coilson",

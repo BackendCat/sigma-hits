@@ -15,9 +15,9 @@ FAULTS = [
     ("hex", "grammar/src/lib.rt", "acc * 16", "acc * 15", "digit"),
     ("ambiguous", "rules/src/atom.rt", '"yes" | "no"', '"yes" | "never"', ""),
     ("pair", "rules/src/text.rt", "'?' => tokens.push(ONE)", "'?' => star(&mut tokens)", ""),
-    ("metadata", "cli/src/record.rt", '"__id"', '"__other"', ""),
+    ("metadata", "projection/src/lib.rt", '"__id"', '"__other"', "reserved"),
     ("missing", "cli/src/main.rt", "self.seen[i] = true", "self.seen[i] = false", ""),
-    ("record", "cli/src/record.rt", "text.len() > 128", "text.len() > 129", ""),
+    ("record", "projection/src/lib.rt", "text.len() <= 128", "text.len() <= 129", "acceptable"),
     ("cidr", "rules/src/transform.rt", "prefix.truncate(n + 1)", "prefix.truncate(n)", ""),
     ("offset", "rules/src/transform.rt", "[0usize, 4, 2]", "[0usize, 4, 4]", ""),
 ]
