@@ -57,7 +57,7 @@ For x86-64 Linux. In an empty folder, this gives the answer above:
 mkdir Logs sigma &&
   curl -fLO "https://github.com/BackendCat/evtx/releases/download/v0.2.1/evtx-0.2.1-linux-x86_64.tar.gz{,.sha256}" &&
   curl -fLO "https://github.com/BackendCat/sigma-hits/releases/download/v0.3.0/sigma-hits-0.3.0-linux-x86_64.tar.gz{,.sha256}" &&
-  sha256sum -c *.sha256 && tar -xf evtx-0.2.1-linux-x86_64.tar.gz && tar -xf sigma-hits-0.3.0-linux-x86_64.tar.gz &&
+  sha256sum -c evtx-0.2.1-linux-x86_64.tar.gz.sha256 sigma-hits-0.3.0-linux-x86_64.tar.gz.sha256 && tar -xf evtx-0.2.1-linux-x86_64.tar.gz && tar -xf sigma-hits-0.3.0-linux-x86_64.tar.gz &&
   curl -fLo Logs/Sysmon.evtx https://raw.githubusercontent.com/SigmaHQ/sigma/7e5653f48a85fd2e12f79f2ead7451776e49dce0/regression_data/rules/windows/process_creation/proc_creation_win_certutil_download/19b08b1c-861d-4e75-a1ef-ea0c1baf202b.evtx &&
   curl -fL https://github.com/SigmaHQ/sigma/archive/7e5653f48a85fd2e12f79f2ead7451776e49dce0.tar.gz | tar -xz --strip-components=1 -C sigma &&
   PATH=$PWD/evtx-0.2.1-linux-x86_64:$PWD/sigma-hits-0.3.0-linux-x86_64:$PATH &&
@@ -116,7 +116,7 @@ evtx --flat Logs | sigma-hits --windows --json sigma/rules/windows 2> rules.json
 |---|---|
 | 0 | Each rule for these records ran or could not hit. Hits don't change the status. |
 | 1 | Rules were refused. |
-| 2 | Input was incomplete, damaged, unreadable or empty, no rule could run, or the call was wrong. |
+| 2 | Input was incomplete, damaged, unreadable or empty, no rule could run, the call was wrong or the report could not be written. If there is no message, check the output pipe and disk space. |
 | 3 | Both 1 and 2. |
 
 ## Other logs
