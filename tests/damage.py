@@ -58,7 +58,9 @@ def rules():
             path = pathlib.Path(folder) / "rule.yml"
             path.write_bytes(data)
             done = subprocess.run([tree, path], capture_output=True, timeout=60)
-            if done.returncode or done.stdout.startswith(b"!"):
+            if done.returncode:
+                keep(data, f"tree exited with {done.returncode}: {done.stderr!r}")
+            if done.stdout == b"!":
                 refused += 1
                 continue
             try:

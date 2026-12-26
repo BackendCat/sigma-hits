@@ -8,14 +8,18 @@ fn main() -> u8 {
     let mut files = env::args();
     files.next();
     for path in files {
-        let text = fs::read_to_string(path.as_str()).unwrap();
+        let Ok(data) = fs::read(path.as_str()) else { return 2; };
         let mut out = String::new();
-        match document::read(&text, 1) {
-            Ok(node) => show(&node, &mut out),
-            Err(e) => {
-                eprintln!("{} {}:{} {}", path, e.at.line, e.at.column, e.reason);
-                out.push('!');
+        if let Ok(text) = std::str::from_utf8(&data) {
+            match document::read(text, 1) {
+                Ok(node) => show(&node, &mut out),
+                Err(e) => {
+                    eprintln!("{} {}:{} {}", path, e.at.line, e.at.column, e.reason);
+                    out.push('!');
+                }
             }
+        } else {
+            out.push('!');
         }
         let mut bytes = out.as_bytes();
         while !bytes.is_empty() {
