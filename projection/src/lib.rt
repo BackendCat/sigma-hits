@@ -170,3 +170,58 @@ fn same(left: &str, right: &str) -> bool
 {
     left.len() == right.len() && left.as_bytes().starts_with(right.as_bytes())
 }
+
+/// Counts record lines between evtx end lines. An unreadable record still took one line.
+/// An empty stream and a run explicitly closed with zero records are different.
+#[derive(Drop)]
+pub struct Parts {
+    pending: u64,
+    valid: bool,
+    closed: bool,
+}
+
+impl Parts {
+    pub fn new() -> Parts
+        ensures { (result.pending ≡ 0) × (result.valid ≡ true) × (result.closed ≡ false) }
+    {
+        Parts { pending: 0, valid: true, closed: false }
+    }
+
+    pub fn record(&mut self)
+        ensures open { self.new.closed ≡ false }
+        ensures count {
+            self.old.pending < 2 ^ 64 - 1 →
+            (self.new.pending ≡ self.old.pending + 1) × (self.new.valid ≡ self.old.valid)
+        }
+        ensures overflow { self.old.pending ≡ 2 ^ 64 - 1 → self.new.valid ≡ false }
+    {
+        self.closed = false;
+        if self.pending == u64::MAX {
+            self.valid = false;
+        } else {
+            self.pending += 1;
+        }
+    }
+
+    /// None is a malformed end. A later end must never hide an earlier error.
+    pub fn close(&mut self, records: Option<u64>) -> u64
+        ensures counted { result ≡ self.old.pending }
+        ensures reset { (self.new.pending ≡ 0) × (self.new.closed ≡ true) }
+        ensures checked {
+            self.new.valid ≡ true ↔
+            (self.old.valid ≡ true) × (records ≡ Some self.old.pending)
+        }
+    {
+        let count = self.pending;
+        self.valid = self.valid && records == Some(count);
+        self.pending = 0;
+        self.closed = true;
+        count
+    }
+
+    pub fn complete(&self) -> bool
+        ensures { result ≡ true ↔ (self.now.valid ≡ true) × (self.now.closed ≡ true) }
+    {
+        self.valid && self.closed
+    }
+}
