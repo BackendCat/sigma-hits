@@ -1,5 +1,6 @@
 #![targets("x86_64-linux")]
 #![total]
+pub mod search;
 
 ghost { from native.List use get_or };
 ghost { from Rattle.sigma.specs.Account use positions };

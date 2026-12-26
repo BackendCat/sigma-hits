@@ -10,6 +10,8 @@ from Rattle.sigma.types use Plan, Rule, Span, Value
 from RattleGenerated.Prelude use List, Bool, ℕ, true
 from Rattle.sigma.specs.Account use positions
 from RattleOwnership.References use RefValue
+from Rattle.sigma.crate.given use search-in_class-given, search-fill-given, search-find-given
+from Rattle.sigma.specs.Search use member, languages, some_gap, accepts
 
 abbrev pub row {𝓁} : row-given {𝓁, _}
 row = record {
@@ -63,3 +65,20 @@ matching = record {
 
 abbrev pub could-size : RefValue Plan → RefValue (List Span) → ℕ
 could-size p _ = planSize p.now
+
+abbrev pub search-in_class {𝓁} : search-in_class-given {𝓁, _}
+search-in_class = record {
+  loop-range = λ now. member now.range-iterator now.x ≡ member now.ranges.now now.x;
+}
+
+abbrev pub search-fill {𝓁} : search-fill-given {𝓁, _}
+search-fill = record {
+  loop-gate = λ now. languages now.gate-iterator now.old.now now.prev now.next now.here
+    ≡ languages now.code.now now.old.now now.prev now.next [];
+}
+
+abbrev pub search-find {𝓁} : search-find-given {𝓁, _}
+search-find = record {
+  loop-ch = λ now. some_gap now.code.now now.goal now.ch-iterator now.old now.prev
+    ≡ accepts now.code.now now.goal now.text.now;
+}

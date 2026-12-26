@@ -1,0 +1,78 @@
+//! A take reads the previous row. All other references go left in this row.
+//! No stack of alternatives or loop over empty transitions is needed.
+
+ghost { from Rattle.sigma.specs.Search use word, member, holds, languages, accepts };
+
+#[derive(Drop)]
+pub enum Gate {
+    Always,
+    Never,
+    Join(usize, usize),
+    Meet(usize, usize),
+    Take(usize, bool, Vec<(u32, u32)>),
+    Start(bool),
+    End(bool),
+    Border(bool),
+}
+
+fn is_word(n: u32) -> bool
+    ensures { result ≡ word n }
+{
+    (48 <= n && n <= 57) || (65 <= n && n <= 90) || (97 <= n && n <= 122) || n == 95
+}
+
+fn in_class(ranges: &[(u32, u32)], x: u32) -> bool
+    ensures { result ≡ member ranges.now x }
+{
+    for range in ranges {
+        let (lo, hi) = *range;
+        if lo <= x && x <= hi {
+            return true;
+        }
+    }
+    false
+}
+
+fn evaluate(gate: &Gate, old: &[bool], here: &[bool], prev: u32, next: u32) -> bool
+    ensures { result ≡ holds gate.now old.now here.now prev next }
+{
+    match gate {
+        Gate::Always => true,
+        Gate::Never => false,
+        Gate::Join(a, b) => super::bit(here, *a) || super::bit(here, *b),
+        Gate::Meet(a, b) => super::bit(here, *a) && super::bit(here, *b),
+        Gate::Take(a, neg, ranges) => super::bit(old, *a) && in_class(ranges, prev) != *neg,
+        Gate::Start(lines) => prev == 1114112 || (*lines && prev == 10),
+        Gate::End(lines) => next == 1114112 || (*lines && next == 10),
+        Gate::Border(positive) => (is_word(prev) != is_word(next)) == *positive,
+    }
+}
+
+fn fill(code: &[Gate], old: &[bool], prev: u32, next: u32, mut here: Vec<bool>) -> Vec<bool>
+    ensures { result ≡ languages code.now old.now prev next [] }
+{
+    here.truncate(0);
+    for gate in code {
+        let hit = evaluate(gate, old, &here, prev, next);
+        here.push(hit);
+    }
+    here
+}
+
+pub fn find(code: &[Gate], goal: usize, text: &[u32]) -> bool
+    ensures { result ≡ accepts code.now goal text.now }
+{
+    let mut prev = 1114112;
+    let mut old = Vec::new();
+    let mut scratch = Vec::new();
+    for &ch in text {
+        let here = fill(code, &old, prev, ch, scratch);
+        if super::bit(&here, goal) {
+            return true;
+        }
+        scratch = old;
+        old = here;
+        prev = ch;
+    }
+    super::bit(&fill(code, &old, prev, 1114112, scratch), goal)
+}

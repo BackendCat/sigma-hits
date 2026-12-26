@@ -1,0 +1,52 @@
+-- A regular expression names languages of prefixes. At the gap before
+-- 'next', each name denotes one bit: does that prefix belong? Only Take
+-- refers to a shorter prefix. The other clauses use earlier names here.
+-- This order makes even a repeated empty expression finite.
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, eqb, false, leb, not, true, ℕ, ◌&&◌, ◌++◌, ◌∷◌, ◌||◌
+from native.List use get_or
+from Rattle.sigma.types use search-Gate as Gate, Always, Never, Join,
+    Meet, Take, Start, End, Border
+
+-- No scalar has this value.
+abbrev pub outside : ℕ
+outside = 1114112
+
+abbrev pub word : ℕ → Bool
+word n = (leb 48 n && leb n 57) || (leb 65 n && leb n 90) ||
+    (leb 97 n && leb n 122) || eqb n 95
+
+abbrev pub member : List (ℕ × ℕ) → ℕ → Bool
+member [] x = false
+member (r ∷ rs) x = (leb r.0 x && leb x r.1) || member rs x
+
+abbrev pub at : List Bool → ℕ → Bool
+at row i = get_or row i false
+
+abbrev pub holds : Gate → List Bool → List Bool → ℕ → ℕ → Bool
+holds Always old here prev next = true
+holds Never old here prev next = false
+holds (Join a b) old here prev next = at here a || at here b
+holds (Meet a b) old here prev next = at here a && at here b
+holds (Take a neg rs) old here prev next =
+    at old a && (cond neg (not (member rs prev)) (member rs prev))
+holds (Start lines) old here prev next = eqb prev outside || (lines && eqb prev 10)
+holds (End lines) old here prev next = eqb next outside || (lines && eqb next 10)
+holds (Border positive) old here prev next =
+    let differs = cond (word prev) (not (word next)) (word next) in
+    cond positive differs (not differs)
+
+abbrev pub languages : List Gate → List Bool → ℕ → ℕ → List Bool → List Bool
+languages [] old prev next here = here
+languages (g ∷ gs) old prev next here =
+    languages gs old prev next (here ++ [ holds g old here prev next ])
+
+-- Try every gap, including the one after the last scalar.
+abbrev pub some_gap : List Gate → ℕ → List ℕ → List Bool → ℕ → Bool
+some_gap code goal [] old prev = at (languages code old prev outside []) goal
+some_gap code goal (x ∷ xs) old prev =
+    let here = languages code old prev x [] in
+    at here goal || some_gap code goal xs here x
+
+abbrev pub accepts : List Gate → ℕ → List ℕ → Bool
+accepts code goal text = some_gap code goal text [] outside

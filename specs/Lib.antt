@@ -1,3 +1,4 @@
+pub mod Search
 pub mod Account
 from Rattle.sigma.specs.Account use positions
 
