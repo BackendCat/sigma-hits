@@ -279,9 +279,13 @@ impl Events {
 }
 
 /// Adds the names that rules use: `NewValue` for `New Value`, `Operation` for `UserData.Operation_ClientFailure.Operation`,
-/// and `Data` for all of `Data[0]`, `Data[1]` and so on, one per line. A name that is there already stays as it is.
+/// and `Data` for all of `Data[0]`, `Data[1]` and so on, one per line. A name that is there already stays as it is, except
+/// where a log was cleared: there a rule means the log that was cleared, and not the one that says so.
 pub fn add_names(event: &mut Json) {
     let Json::Object(fields) = event else { return; };
+    if has(fields, CLEARED) {
+        fields.retain(|(name, _)| name != "Channel");
+    }
     let mut more: Vec<(String, Json)> = Vec::new();
     let mut data: Option<String> = None;
     for (name, value) in fields.iter() {
@@ -314,6 +318,8 @@ pub fn add_names(event: &mut Json) {
     }
     fields.append(&mut more);
 }
+
+const CLEARED: &str = "UserData.LogFileCleared.Channel";
 
 fn has(fields: &[(String, Json)], name: &str) -> bool {
     fields.iter().any(|(other, _)| other == name)

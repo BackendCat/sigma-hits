@@ -51,14 +51,16 @@ pub fn wildcard(tokens: &[u32], text: &[u32]) -> bool
 pub fn contains(text: &[u32], needle: &[u32]) -> bool
     ensures { result ≡ specs.contains needle.now text.now }
 {
+    let [head, ..] = needle else { return true; };
+    let head = *head;
     let mut rest = text;
-    while let [_, tail @ ..] = rest {
-        if rest.starts_with(needle) {
+    while let [first, tail @ ..] = rest {
+        if *first == head && rest.starts_with(needle) {
             return true;
         }
         rest = tail;
     }
-    rest.starts_with(needle)
+    false
 }
 
 pub fn equal(left: &[u32], right: &[u32]) -> bool
