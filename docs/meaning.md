@@ -5,7 +5,10 @@ Where that leaves something open, this page says what sigma-hits does.
 
 ## Which records a rule sees
 
-With `--windows`, the `logsource` of a rule decides. The tables of the
+With `--windows`, use complete [evtx --flat runs](json.md#windows-input). The report covers the records received across all runs.
+The last line of each run gives the count and status. It never goes to a rule.
+
+The `logsource` of a rule decides. The tables of the
 [Sigma taxonomy](https://github.com/SigmaHQ/sigma-specification/blob/v2.1.0/specification/sigma-appendix-taxonomy.md) say which channel a
 `service` means, and which event numbers of which channel a `category`. They are in [cli/src/windows.rt](../cli/src/windows.rt).
 

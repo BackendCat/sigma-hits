@@ -1,13 +1,13 @@
 # sigma-hits
 
-Runs [Sigma](https://sigmahq.io) rules over Windows event logs, on Linux.<br>
-**It says of each rule whether it could run at all, so that "no hits" isn't taken for "clean".**
+Runs [Sigma](https://sigmahq.io) rules over Windows event logs on Linux.<br>
+**Shows which rules could run, so "no hits" doesn't mean "clean".**
 
 [![proved build](https://github.com/BackendCat/sigma-hits/actions/workflows/proved.yml/badge.svg)](https://github.com/BackendCat/sigma-hits/actions/workflows/proved.yml)
 [![platform: x86-64 Linux](https://img.shields.io/badge/platform-x86--64%20Linux-e9a93c)](#install)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-[evtx](https://github.com/BackendCat/evtx) reads the logs, and the rules are [SigmaHQ's](https://github.com/SigmaHQ/sigma) or your own. If this is your first time, start with [Hayabusa](#compared-to), which finds more.
+Use [evtx](https://github.com/BackendCat/evtx) with [SigmaHQ's rules](https://github.com/SigmaHQ/sigma) or your own. New to event logs? Start with [Hayabusa](#compared-to), which finds more.
 
 ## Example
 
@@ -43,11 +43,11 @@ That a rule didn't hit doesn't mean that nothing happened: only the rules that r
 and only in these records. --json gives every hit with its record, and what became of each rule.
 ```
 
-Half of the rules had nothing to look at, since their logs aren't there. `evtx` writes above this what it couldn't read. If nothing of `evtx` stands there, it broke off.
+With `--windows`, each `evtx --flat` run must [end with its count and status](docs/json.md#windows-input). You can join complete runs. A missing end, wrong count or evtx error puts a warning first. You still see hits from the events received.
 
 ## Install
 
-You need x86-64 Linux. Each program is one file.
+For x86-64 Linux.
 
 ```sh
 for p in evtx sigma-hits; do
@@ -59,66 +59,68 @@ done
 git clone --depth 1 https://github.com/SigmaHQ/sigma      # the rules, under their own licence
 ```
 
-To check that GitHub built it: `gh attestation verify sigma-hits-0.1.0-linux-x86_64.tar.gz --repo BackendCat/sigma-hits`.
+Check the build with `gh attestation verify sigma-hits-0.1.0-linux-x86_64.tar.gz --repo BackendCat/sigma-hits`.
 
 ## What the report tells you
 
-- **NO RECORD of their log**: the log is missing, or nothing wrote it. Many rules need [Sysmon](https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon) or PowerShell's script block log.
-- **COULD NOT HIT**: the log is there, but without a field that the rule needs. `CommandLine` stands here if Windows logged processes without their commands, which is its default.
-- **REFUSED**: the rule has something that this program doesn't do. Of SigmaHQ's 2,879 rules for Windows, that is 119, and **77 of these are critical or high**. 99 have a regular expression. Run those with another program.
-- **NOT read**, **NOT whole**: a record is broken, or a value in it.
+- **NO RECORD of their log** means the log is missing or empty. Many rules need [Sysmon](https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon) or PowerShell's script block log.
+- **COULD NOT HIT** means a required field was missing or empty. By default Windows omits `CommandLine` when logging processes.
+- **REFUSED** rules need another program. Of SigmaHQ's 2,879 Windows rules, 119 were refused, **77 critical or high**. 99 use regular expressions.
+- **NOT read** or **NOT whole** means a broken record or value.
 
-A rule for `process_creation` runs on event 1 of Sysmon and on event 4688 of the Security log. [More on this](docs/meaning.md#which-records-a-rule-sees).
+[`process_creation`](docs/meaning.md#which-records-a-rule-sees) covers Sysmon event 1 and Security event 4688.
 
 ## Hits as data
 
-`--json` writes each hit with its record. A timeline of the serious ones:
+`--json` writes each hit with its record. This Bash pipeline lists serious hits in time order.
 
 <!-- timeline -->
 ```bash
+set -o pipefail
 evtx --flat Logs | sigma-hits --windows --json sigma/rules/windows 2> rules.jsonl |
   jq -r 'select(.level == "critical" or .level == "high") |
     [.record.TimeCreated_SystemTime, .title, (.record.CommandLine // "" | gsub("\\p{C}"; "?"))] | @tsv' | sort
 ```
 
-`gsub` keeps control characters in a command away from your terminal. `rules.jsonl` says what became of each rule. [All fields](docs/json.md).
+`gsub` replaces control characters from commands. [rules.jsonl](docs/json.md) lists rule outcomes and input errors. Check its final summary.
 
-| Status | |
+| Status | Meaning |
 |---|---|
-| 0 | Each rule for these logs ran, or could not hit. Hits don't change the status. |
-| 1 | Rules were refused, as some of SigmaHQ's are. |
-| 2 | Records could not be read, there were none, no rule could run on them, or the call is wrong. |
-| 3 | Both. |
+| 0 | Each rule for these records ran or could not hit. Hits don't change the status. |
+| 1 | Rules were refused. |
+| 2 | Input was incomplete, damaged, unreadable or empty, no rule could run, or the call was wrong. |
+| 3 | Both 1 and 2. |
 
 ## Other logs
 
-`--log product=linux,service=auditd` runs the rules for that log on JSON lines from elsewhere. The fields need the names that the rules use, and [a record has to be flat](docs/json.md#records-from-elsewhere).
+`--log product=linux,service=auditd` runs rules for that log on [flat JSON lines](docs/json.md#records-from-elsewhere). Use the field names in the rules.
 
 ## Compared to
 
-Tried with SigmaHQ's rules on 85,063 events of public attack samples (2026-12-26):
+We compared results on 85,063 events from public attack samples on 2026-12-26.
 
-- **[Hayabusa](https://github.com/Yamato-Security/hayabusa)** has more rules, regular expressions, correlations, a short description of each event and a timeline of the machine.
-- **[Chainsaw](https://github.com/WithSecureOpenSource/chainsaw)** also does regular expressions, searches for words, and reads the MFT and registry hives. It took 7 seconds on many cores, this 16 on one. It gave 914 hits fewer on event 4688.
-- **[Zircolite](https://github.com/wagga40/Zircolite)** brings its rules, and also reads auditd and Sysmon for Linux.
+- **[Hayabusa](https://github.com/Yamato-Security/hayabusa)** has more rules, regular expressions, correlations, event descriptions and a timeline.
+- **[Chainsaw](https://github.com/WithSecureOpenSource/chainsaw)** supports regular expressions, keyword searches, MFT and registry hives. It took 7 seconds on many cores, sigma-hits 16 on one. It found 914 fewer hits on event 4688.
+- **[Zircolite](https://github.com/wagga40/Zircolite)** includes rules and reads auditd and Sysmon for Linux.
 
-These find what the rules refused here look for: 3,689 hits in Zircolite, 3,562 of them by one rule. For the other rules, [each difference has a cause](docs/meaning.md#where-other-programs-answer-otherwise). Hayabusa counts the rules whose log is there. None of them lists those that had nothing to look at.
+Zircolite found 3,689 hits with rules refused here, 3,562 from one rule. [Other differences](docs/meaning.md#where-other-programs-answer-otherwise). Hayabusa counts rules whose log is present. None lists those without records.
 
 ## Guarantees
 
-sigma-hits is written in [Rattle](https://github.com/anthropics/rattle), a language like Rust with a proof checker. A build with proofs checks, for all rules and records once they are read:
+sigma-hits is written in [Rattle](https://github.com/anthropics/rattle), a language like Rust with a proof checker. The proofs cover these properties.
 
-- selections and conditions are joined as the rule says, also with `not` and missing fields;
-- a rule that is listed as COULD NOT HIT can't hit any record with these fields missing;
-- a record with a name twice is refused, and so is a rule file.
+- Once rules and records are read, the matcher combines conditions as written, including `not` and missing fields.
+- A COULD NOT HIT rule cannot match a record with the same fields missing.
+- Duplicate names in records and rule files cause refusal.
+- The counter checks each run separately and remembers earlier count errors.
 
-The rest is tested, not proved: which rule goes to which log, the modifiers, files and the report. SigmaHQ has 444 real logs with the hits that a rule must have. 426 came out so, and 18 need a refused rule. [Each promise and what holds it](docs/guarantees.md).
+Tests cover line recognition, routing, modifiers, files and reporting. Of SigmaHQ's 444 test logs, 426 gave the expected hits and 18 needed a refused rule. [What each proof and test covers](docs/guarantees.md).
 
 ## Limits
 
-- No regular expressions, correlations, filters or placeholders (`expand`). Such rules are refused by name. No message texts.
-- It uses one processor core: about 20 seconds for 694,067 events of a Windows Server (0.8 GB of JSON), and under 20 MB of memory.
-- Rules hit on healthy machines too, on that server 3 of level high.
+- No regular expressions, correlations, filters or placeholders (`expand`). These rules are refused by name. No message texts.
+- On 694,067 Windows Server events (0.8 GB JSON), about 20 seconds on one core and under 20 MB of memory.
+- Three rules of level high hit on that healthy server.
 
 ## Documentation
 
@@ -130,4 +132,4 @@ The rest is tested, not proved: which rule goes to which log, the modifiers, fil
 
 ## License
 
-MIT, see [LICENSE](LICENSE). The licences of others for code in the program are in the archive of each release. SigmaHQ's rules aren't part of it. [Their licence](https://github.com/SigmaHQ/Detection-Rule-License) wants the author named, and `--json` does so.
+[MIT](LICENSE). Release archives include third-party licences. SigmaHQ's rules are separate. `--json` credits authors as [their licence](https://github.com/SigmaHQ/Detection-Rule-License) requires.

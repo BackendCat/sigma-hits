@@ -35,6 +35,8 @@ function. Names of tests are functions in [tests/program.py](../tests/program.py
 |---|---|---|
 | A record in which a name stands twice is refused. | proof | [strict/src/lib.rt](../strict/src/lib.rt): `strict` |
 | A record is read exactly if it is one flat object by the rules of JSON, and with the same values as Python reads. | proof that it is what our written-down JSON says, tests against Python with 40,000 damaged lines | `strict`; [tests/damage.py](../tests/damage.py) |
+| Each record increments the current count or marks overflow. Each end checks the count and resets it. A later good count cannot undo a failed check. | proof for the counter, given the calls for records and ends | [projection/src/lib.rt](../projection/src/lib.rt) `Parts` |
+| With `--windows`, a missing end, a count mismatch or an evtx error makes the report incomplete and sets status 2 or 3. No rule sees an end. | tests, including every byte cut of two joined runs | `seam`, [tests/sigmahq.py](../tests/sigmahq.py) |
 | A broken or very long line costs only itself. It is named, and the status is 2 or 3. | tests | `streams` |
 | `--json` gives the record byte for byte. | tests | `streams` |
 
@@ -57,8 +59,9 @@ function. Names of tests are functions in [tests/program.py](../tests/program.py
 ## What we rely on
 
 - **Rattle's compiler and AnTT.** An error there could make a proof worth nothing. The tests don't use them for their expectations.
-- **The program in front.** Events that `evtx` can't read are never seen here. It names them, and its status is lost in a pipe unless you ask for it.
-  Take `evtx --flat`, and not `--sigma`: that one leaves out events with odd characters, and an attacker can put such a character into a command.
+- **The program in front.** `--windows` relies on `evtx --flat` to reserve `__end`, count the events it wrote and report damage.
+  [The end check](json.md#windows-input) cannot detect a whole missing run, edited output with the right count, or events the reader silently missed.
+  Other modes have no end check.
 - **The table of logs**, which is Sigma's own. If a new version of Windows or Sysmon changes a number, rules go to the wrong events.
 - **coilson**, the reader of JSON, whose copy is in [third_party/coilson](../third_party/coilson) with its proofs.
 

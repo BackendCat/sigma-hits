@@ -3,6 +3,31 @@
 With `--json`, each line on standard output is a hit, and each line on standard error says what became of a rule or a record. Until version 1.0 a new version
 may add fields, and the changelog says so if one goes.
 
+## Windows input
+
+`--windows` reads [evtx --flat](https://github.com/BackendCat/evtx/blob/main/docs/json.md#end-of-a-flat-stream).
+Each invocation ends with one line like this, including the final newline (LF).
+
+```json
+{"__end":"evtx","records":63,"status":0}
+```
+
+The three fields are required. `records` and `status` are unsigned JSON integers.
+The count includes every event line, even one that sigma-hits could not read.
+The end line never goes to a rule. The name `__end` is reserved by evtx.
+
+You can join runs with `cat` or a loop. Each count starts at zero after the previous end.
+An event after an end starts another run and needs its own end. A missing or invalid end,
+a wrong count or any evtx error makes the whole report incomplete, even if the last run succeeded.
+A cut exactly between runs leaves a valid stream. Check how many runs you expected.
+
+evtx status 1 means damage and 2 means failure. Either sets the input error bit in sigma-hits,
+as does an incomplete stream. The exit status is 2, or 3 if rules were also refused.
+Hits already written still describe the records received.
+
+`--log` and `--any-log` take ordinary records. Neither checks for an end line.
+Use `set -o pipefail` in Bash to catch errors in other stages of a pipeline.
+
 ## Hits
 
 `{"kind":"hit", ...}` in the order of the records:
@@ -33,10 +58,13 @@ A field in `missing` with fate `ran` can mean that a filter of the rule does not
 
 - `{"kind":"record_error","line":9,"reason":"..."}`: a record that couldn't be read. No rule saw it.
 - `{"kind":"no_rule","channel":"Setup","records":3}`: events of a log that no rule is for.
-- `{"kind":"summary", ...}` is the last line. If it isn't there, or `complete` is false, the run broke off. It has the sum of each fate, `lines`, `record_errors`,
+- `{"kind":"evtx_error","reason":"..."}` reports an incomplete Windows stream. For each distinct nonzero evtx `status`, a separate entry includes that code and the first `line` that reported it.
+- `{"kind":"summary", ...}` is the last line. A missing summary or `complete: false` means the run was incomplete. It has the sum of each fate, `lines`, `record_errors`,
   `partial` (events that `evtx` marked, since it couldn't give them whole), `hits`, `left_out_files` (files in the folders that are hidden or not named `.yml` or `.yaml`) and `status`.
 
-A program in front that breaks off looks like the end of the records. In a script, write `set -o pipefail`, or look at `${PIPESTATUS[@]}`.
+`lines` and hit locations count physical lines. With `--windows`, `end_lines` counts lines recognized by the reserved name, including invalid ends.
+Subtract `end_lines` and `record_errors` from `lines` for the number of events read.
+Check `status` too. A complete stream can still contain records that sigma-hits refused.
 
 ## Records from elsewhere
 
