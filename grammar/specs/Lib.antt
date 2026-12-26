@@ -1,11 +1,16 @@
 from RattleGenerated.Prelude use
-    Bool, List, [], cond, eqb, false, length, true, ℕ, not, ltb, take,
+    Bool, List, [], cond, eqb, false, length, true, ℕ, not, ltb, take, drop,
     ◌&&◌, ◌+◌, ◌-◌, ◌*◌, ◌∷◌, ◌≡◌, ◌++◌, ◌||◌
 from Rattle.grammar.types use
     Reason, Anchor, Alias, Tag, Directive, Indicator, Empty, Escape, Unclosed,
     Unicode, Merge, Duplicate, Many, Depth, Indent, Colon, Extra, Separator,
     Flow, Header, End, Tab, Control, Lex, Begin, Bare, Quoted, Doubled, Backslash,
-    Digits, Token, Invalid
+    Digits, Token, Invalid, Event, Open, Key, Leaf, Close, Frame, Root, BlockMap,
+    BlockList, FlowMap, FlowList, Mode, Start, Need, Next, Ended, Prose,
+    Literal, Free, Sibling, Child, Value, FlowKey, FlowValue, FlowItem, After,
+    ColonDue, State, Work, Fail, Cursor, Move, Halt
+from Rattle.core.specs.Sequences.Search use starts_with
+
 
 -- Positions saturate above the file limit.
 
@@ -49,98 +54,68 @@ initial (x ∷ xs) = x
 
 abbrev pub escaped : ℕ → ℕ
 escaped x =
-  (cond (eqb x 9)
-      9
-      (cond (eqb x 32)
-          32
-          (cond (eqb x 34)
-              34
-              (cond (eqb x 47)
-                  47
-                  (cond (eqb x 48)
-                      0
-                      (cond (eqb x 76)
-                          8232
-                          (cond (eqb x 78)
-                              133
-                              (cond (eqb x 80)
-                                  8233
-                                  (cond (eqb x 92)
-                                      92
-                                      (cond (eqb x 95)
-                                          160
-                                          (cond (eqb x 97)
-                                              7
-                                              (cond (eqb x 98)
-                                                  8
-                                                  (cond (eqb x 101)
-                                                      27
-                                                      (cond (eqb x 102)
-                                                          12
-                                                          (cond (eqb x 110)
-                                                              10
-                                                              (cond (eqb x 114)
-                                                                  13
-                                                                  (cond (eqb x 116)
-                                                                      9
-                                                                      (cond (eqb x 118)
-                                                                          11
-                                                                          1114112))))))))))))))))))
+  (cond (eqb x 9) 9
+  (cond (eqb x 32) 32
+  (cond (eqb x 34) 34
+  (cond (eqb x 47) 47
+  (cond (eqb x 48) 0
+  (cond (eqb x 76) 8232
+  (cond (eqb x 78) 133
+  (cond (eqb x 80) 8233
+  (cond (eqb x 92) 92
+  (cond (eqb x 95) 160
+  (cond (eqb x 97) 7
+  (cond (eqb x 98) 8
+  (cond (eqb x 101) 27
+  (cond (eqb x 102) 12
+  (cond (eqb x 110) 10
+  (cond (eqb x 114) 13
+  (cond (eqb x 116) 9
+  (cond (eqb x 118)
+      11
+      1114112))))))))))))))))))
 
 abbrev pub hex : ℕ → ℕ
 hex x =
-  (cond ((ltb 47 x) && (ltb x 58))
-      (x - 48)
-      (cond ((ltb 64 x) && (ltb x 71))
-          (x - 55)
-          (cond ((ltb 96 x) && (ltb x 103))
-              (x - 87)
-              16)))
+  (cond ((ltb 47 x) && (ltb x 58)) (x - 48)
+  (cond ((ltb 64 x) && (ltb x 71)) (x - 55)
+  (cond ((ltb 96 x) && (ltb x 103))
+      (x - 87)
+      16)))
 
 abbrev pub digit : (List ℕ) → ℕ → ℕ → ℕ → ℕ → Lex
 digit w n acc x i =
   (let d = (hex x) in
   (cond ((ltb 15 d) || (ltb 268435455 acc))
-          (Invalid i Escape)
-          (let v = ((acc * 16) + d) in
-          (cond (ltb 1 n)
-                  (Digits w (n - 1) v)
-                  (cond (scalar v)
-                      (Quoted (put w v) 34)
-                      (Invalid i Unicode))))))
+      (Invalid i Escape)
+      (let v = ((acc * 16) + d) in
+      (cond (ltb 1 n) (Digits w (n - 1) v)
+      (cond (scalar v)
+          (Quoted (put w v) 34)
+          (Invalid i Unicode))))))
 
 abbrev pub escape : (List ℕ) → ℕ → ℕ → Lex
 escape w x i =
   (let d = (escaped x) in
-  (cond (scalar d)
-          (Quoted (put w d) 34)
-          (cond (eqb x 120)
-              (Digits w 2 0)
-              (cond (eqb x 117)
-                  (Digits w 4 0)
-                  (cond (eqb x 85)
-                      (Digits w 8 0)
-                      (Invalid i Escape))))))
+  (cond (scalar d) (Quoted (put w d) 34)
+  (cond (eqb x 120) (Digits w 2 0)
+  (cond (eqb x 117) (Digits w 4 0)
+  (cond (eqb x 85)
+      (Digits w 8 0)
+      (Invalid i Escape))))))
 
 abbrev pub opening : ℕ → ℕ → Bool → Lex
 opening x next flow =
-  (cond (eqb x 33)
-      (Invalid 0 Tag)
-      (cond (eqb x 34)
-          (Quoted [] 34)
-          (cond (eqb x 37)
-              (Invalid 0 Directive)
-              (cond (eqb x 38)
-                  (Invalid 0 Anchor)
-                  (cond (eqb x 39)
-                      (Quoted [] 39)
-                      (cond (eqb x 42)
-                          (Invalid 0 Alias)
-                          (cond ((eqb x 0) || (eqb x 35) || (ws x))
-                              (Invalid 0 Empty)
-                              (cond ((punct x) || (eqb x 64) || (eqb x 96) || (eqb x 124) || (eqb x 62) || (stop x next flow) || (((eqb x 45) || (eqb x 63)) && ((gap next) || (flow && (punct next)))))
-                                  (Invalid 0 Indicator)
-                                  (Bare (put [] x) 1)))))))))
+  (cond (eqb x 33) (Invalid 0 Tag)
+  (cond (eqb x 34) (Quoted [] 34)
+  (cond (eqb x 37) (Invalid 0 Directive)
+  (cond (eqb x 38) (Invalid 0 Anchor)
+  (cond (eqb x 39) (Quoted [] 39)
+  (cond (eqb x 42) (Invalid 0 Alias)
+  (cond ((eqb x 0) || (eqb x 35) || (ws x)) (Invalid 0 Empty)
+  (cond ((punct x) || (eqb x 64) || (eqb x 96) || (eqb x 124) || (eqb x 62) || (stop x next flow) || (((eqb x 45) || (eqb x 63)) && ((gap next) || (flow && (punct next)))))
+      (Invalid 0 Indicator)
+      (Bare (put [] x) 1)))))))))
 
 abbrev pub lex : Lex → ℕ → ℕ → ℕ → Bool → Lex
 lex Begin x next i flow =
@@ -152,13 +127,12 @@ lex (Bare w end) x next i flow =
               end
               (inc i))))
 lex (Quoted w q) x next i flow =
-  (cond (eqb x q)
-      (cond ((eqb q 39) && (eqb next 39))
+  (cond (eqb x q) (cond ((eqb q 39) && (eqb next 39))
           (Doubled w)
           (Token w false (inc i)))
-      (cond ((eqb q 34) && (eqb x 92))
-          (Backslash w)
-          (Quoted (put w x) q)))
+  (cond ((eqb q 34) && (eqb x 92))
+      (Backslash w)
+      (Quoted (put w x) q)))
 lex (Doubled w) x next i flow =
   (Quoted (put w 39) 39)
 lex (Backslash w) x next i flow =
@@ -187,4 +161,288 @@ scan [] s i f = finish_word s i
 scan (x ∷ xs) (Token w p n) i f = Token w p n
 scan (x ∷ xs) (Invalid j e) i f = Invalid j e
 scan (x ∷ xs) s i f = scan xs (lex s x (initial xs) i f) (inc i) f
+
+-- A document is an ordered stream of collection boundaries, keys and scalars.
+
+abbrev pub emit : List Event → Event → List Event
+emit out event = out ++ (event ∷ [])
+
+abbrev pub remember : List (List ℕ) → List ℕ → List (List ℕ)
+remember keys key = keys ++ (key ∷ [])
+
+abbrev pub seen : List (List ℕ) → List ℕ → Bool
+seen [] key = false
+seen (k ∷ ks) key = (eqb (length k) (length key) && starts_with eqb k key) || seen ks key
+
+abbrev pub column : Frame → ℕ
+column (BlockMap c _ _) =
+  c
+column (BlockList c _) =
+  c
+column _ =
+  0
+
+abbrev pub depth : Frame → ℕ
+depth Root =
+  0
+depth (BlockMap _ _ p) =
+  (inc (depth p))
+depth (BlockList _ p) =
+  (inc (depth p))
+depth (FlowMap _ p) =
+  (inc (depth p))
+depth (FlowList p) =
+  (inc (depth p))
+
+abbrev pub flow : Frame → Bool
+flow (FlowMap _ _) =
+  true
+flow (FlowList _) =
+  true
+flow _ =
+  false
+
+abbrev pub sequence : Frame → Bool
+sequence (BlockList _ _) =
+  true
+sequence (FlowList _) =
+  true
+sequence _ =
+  false
+
+abbrev pub at : (List ℕ) → ℕ → ℕ
+at xs n =
+  (initial (drop n xs))
+
+abbrev pub dash : (List ℕ) → Bool
+dash xs =
+  ((eqb (initial xs) 45) && (gap (at xs 1)))
+
+abbrev pub merge : (List ℕ) → Bool
+merge xs =
+  ((eqb (length xs) 2) && (eqb (initial xs) 60) && (eqb (at xs 1) 60))
+
+-- Siblings share a column. An indentless sequence ends at the next key.
+
+abbrev pub align : Frame → (List Event) → ℕ → ℕ → Bool → State
+align Root out l c item =
+  (Fail l c Extra)
+align (BlockMap k keys p) out l c item =
+  (cond (ltb c k) (align p (emit out Close) l c item)
+  (cond ((eqb c k) && (not item))
+      (Work (BlockMap k keys p) out Sibling)
+      (Fail l c Indent)))
+align (BlockList k p) out l c item =
+  (cond ((ltb c k) || ((eqb c k) && (not item))) (align p (emit out Close) l c item)
+  (cond (eqb c k)
+      (Work (BlockList k p) out Sibling)
+      (Fail l c Indent)))
+align _ out l c item =
+  (Fail l c Flow)
+
+abbrev pub close : Frame → (List Event) → (List Event)
+close Root out =
+  out
+close (BlockMap _ _ p) out =
+  (close p (emit out Close))
+close (BlockList _ p) out =
+  (close p (emit out Close))
+close (FlowMap _ p) out =
+  (close p (emit out Close))
+close (FlowList p) out =
+  (close p (emit out Close))
+
+abbrev pub keyed : Frame → (List Event) → ℕ → ℕ → (List ℕ) → State
+keyed (BlockMap k keys p) out l c w =
+  (cond (ltb 4095 (length keys)) (Fail l c Many)
+  (cond (seen keys w)
+      (Fail l c Duplicate)
+      (Work (BlockMap k (remember keys w) p) (emit out (Key l c w)) ColonDue)))
+keyed (FlowMap keys p) out l c w =
+  (cond (ltb 4095 (length keys)) (Fail l c Many)
+  (cond (seen keys w)
+      (Fail l c Duplicate)
+      (Work (FlowMap (remember keys w) p) (emit out (Key l c w)) ColonDue)))
+keyed _ out l c w =
+  (Fail l c Colon)
+
+abbrev pub key : Frame → (List Event) → ℕ → ℕ → (List ℕ) → Bool → State
+key f out l c w fresh =
+  (cond (eqb (length w) 0) (Fail l c Empty)
+  (cond (merge w) (Fail l c Merge)
+  (cond fresh
+      (keyed (BlockMap c [] f) (emit out (Open l c true)) l c w)
+      (keyed f out l c w))))
+
+abbrev pub dec : ℕ → ℕ
+dec n =
+  (cond (eqb n 0)
+      0
+      (n - 1))
+
+abbrev pub plus : ℕ → ℕ → ℕ
+plus i j =
+  (cond ((ltb i 4194306) && (ltb j 4194306))
+      (i + j)
+      4194305)
+
+abbrev pub content : List ℕ → ℕ
+content [] = 0
+content (x ∷ xs) = cond (ws x) (content xs) x
+
+abbrev pub ending : (List ℕ) → Bool
+ending xs =
+  ((eqb (length xs) 0) || ((ws (initial xs)) && ((eqb (content xs) 0) || (eqb (content xs) 35))))
+
+abbrev pub header : Frame → (List Event) → ℕ → ℕ → (List ℕ) → Cursor
+header f out l c xs =
+  (let x = (at xs 1) in
+  (let n = (cond ((eqb x 43) || (eqb x 45))
+          2
+          1) in
+  (cond (ending (drop n xs))
+      (Halt (Work f out (Literal l c (eqb (initial xs) 62) x 0 0 false 0 [])))
+      (Halt (Fail l c Header)))))
+
+-- Plain scalars outside flow may absorb a later indented line.
+
+abbrev pub leaf : Frame → (List Event) → ℕ → ℕ → (List ℕ) → (List ℕ) → Bool → ℕ → Cursor
+leaf f out l c xs w plain n =
+  (cond (flow f) (Move (dec n) (Work f (emit out (Leaf l c plain w)) After))
+  (cond (not (ending (drop n xs))) (Halt (Fail l (plus c n) Extra))
+  (cond (plain && (eqb (content (drop n xs)) 0))
+      (Halt (Work f out (Prose l c w 0)))
+      (Halt (Work f (emit out (Leaf l c plain w)) Next)))))
+
+abbrev pub token : Lex → Frame → (List Event) → ℕ → ℕ → (List ℕ) → Bool → Bool → Cursor
+token (Token w plain n) f out l c xs fresh required =
+  (cond ((fresh || required) && (eqb (content (drop n xs)) 58)) (Move (dec n) (key f out l c w fresh))
+  (cond required
+      (Halt (Fail l (plus c n) Colon))
+      (leaf f out l c xs w plain n)))
+token (Invalid j e) f out l c xs fresh required =
+  (Halt (Fail l (plus c j) e))
+token _ f out l c xs fresh required =
+  (Halt (Fail l c Unclosed))
+
+abbrev pub node : Frame → (List Event) → ℕ → ℕ → (List ℕ) → Bool → Bool → Cursor
+node f out l c xs fresh required =
+  (let x = (initial xs) in
+  (cond (ltb 32 (depth f)) (Halt (Fail l c Depth))
+  (cond ((not (flow f)) && (dash xs)) (cond (required && (sequence f)) (Move 0 (Work f out Child))
+      (cond fresh
+          (Move 0 (Work (BlockList c f) (emit out (Open l c false)) Child))
+          (Halt (Fail l c Indicator))))
+  (cond required (token (scan xs Begin 0 (flow f)) f out l c xs false true)
+  (cond (eqb x 123) (Move 0 (Work (FlowMap [] f) (emit out (Open l c true)) FlowKey))
+  (cond (eqb x 91) (Move 0 (Work (FlowList f) (emit out (Open l c false)) FlowItem))
+  (cond ((not (flow f)) && ((eqb x 124) || (eqb x 62)))
+      (header f out l c xs)
+      (token (scan xs Begin 0 (flow f)) f out l c xs fresh false))))))))
+
+abbrev pub end_flow : Frame → (List Event) → ℕ → ℕ → (List ℕ) → Cursor
+end_flow (FlowMap _ p) out l c xs =
+  (cond (eqb (initial xs) 125)
+      (Move 0 (Work p (emit out Close) After))
+      (Halt (Fail l c Flow)))
+end_flow (FlowList p) out l c xs =
+  (cond (eqb (initial xs) 93)
+      (Move 0 (Work p (emit out Close) After))
+      (Halt (Fail l c Flow)))
+end_flow _ out l c xs =
+  (Halt (Fail l c Flow))
+
+abbrev pub after : Frame → (List Event) → ℕ → ℕ → (List ℕ) → Bool → Cursor
+after f out l c xs spaced =
+  (cond (flow f) (cond (eqb (initial xs) 44)
+          (let list = (sequence f) in
+          (Move 0 (Work f out (cond list
+                      FlowItem
+                      FlowKey))))
+          (end_flow f out l c xs))
+  (cond (spaced && (eqb (initial xs) 35))
+      (Halt (Work f out Next))
+      (Halt (Fail l c Extra))))
+
+abbrev pub colon : Frame → (List Event) → ℕ → ℕ → (List ℕ) → Cursor
+colon f out l c xs =
+  (cond ((eqb (initial xs) 58) && (gap (at xs 1)))
+      (let inline = (flow f) in
+      (Move 0 (Work f out (cond inline
+                  FlowValue
+                  Value))))
+      (Halt (Fail l c Colon)))
+
+abbrev pub expect : Mode → Frame → (List Event) → ℕ → ℕ → (List ℕ) → Bool → Cursor
+expect Free f out l c xs spaced =
+  (node f out l c xs true false)
+expect Sibling f out l c xs spaced =
+  (node f out l c xs false true)
+expect Child f out l c xs spaced =
+  (cond (eqb (initial xs) 35)
+      (Halt (Work f out Need))
+      (node f out l c xs true false))
+expect Value f out l c xs spaced =
+  (cond (eqb (initial xs) 35)
+      (Halt (Work f out Need))
+      (node f out l c xs false false))
+expect FlowKey f out l c xs spaced =
+  (cond (eqb (initial xs) 125)
+      (end_flow f out l c xs)
+      (node f out l c xs false true))
+expect FlowItem f out l c xs spaced =
+  (cond (eqb (initial xs) 93)
+      (end_flow f out l c xs)
+      (node f out l c xs false false))
+expect FlowValue f out l c xs spaced =
+  (node f out l c xs false false)
+expect After f out l c xs spaced =
+  (after f out l c xs spaced)
+expect ColonDue f out l c xs spaced =
+  (colon f out l c xs)
+expect _ f out l c xs spaced =
+  (Halt (Fail l c Extra))
+
+abbrev pub step : State → ℕ → ℕ → (List ℕ) → Bool → Cursor
+step (Fail j k e) l c xs spaced =
+  (Halt (Fail j k e))
+step (Work f out m) l c xs spaced =
+  (cond (ws (initial xs))
+      (Move 0 (Work f out m))
+      (expect m f out l c xs spaced))
+
+abbrev pub advance : Cursor → ℕ → ℕ → (List ℕ) → Bool → Cursor
+advance (Halt s) l c xs spaced =
+  (Halt s)
+advance (Move n s) l c xs spaced =
+  (cond (eqb n 0)
+      (step s l c xs spaced)
+      (Move (dec n) s))
+
+abbrev pub eol : Mode → Frame → (List Event) → ℕ → ℕ → State
+eol Child f out l c =
+  (Work f out Need)
+eol Value f out l c =
+  (Work f out Need)
+eol After f out l c =
+  (cond (flow f)
+      (Fail l c Flow)
+      (Work f out Next))
+eol ColonDue f out l c =
+  (Fail l c Colon)
+eol _ f out l c =
+  (Fail l c Flow)
+
+abbrev pub finish_cursor : Cursor → ℕ → ℕ → State
+finish_cursor (Halt s) l c =
+  s
+finish_cursor (Move _ (Fail j k e)) l c =
+  (Fail j k e)
+finish_cursor (Move _ (Work f out m)) l c =
+  (eol m f out l c)
+
+abbrev pub tokens : List ℕ → Cursor → ℕ → ℕ → Bool → State
+tokens [] cursor l c spaced = finish_cursor cursor l c
+tokens (x ∷ xs) cursor l c spaced =
+  tokens xs (advance cursor l c (x ∷ xs) spaced) l (inc c) (ws x)
 

@@ -1,15 +1,62 @@
 from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
-
 from RattleGenerated.Prelude use List, ℕ, length, ◌≡◌, ◌+◌, []
-
 from Rattle.grammar.crate.given use word-given
 from Rattle.grammar.specs use scan
 from Rattle.grammar.types use Begin
+from Rattle.grammar.crate.given use seen-given
+from Rattle.grammar.specs use seen as present
+from Rattle.grammar.types use Frame, Root, BlockMap, BlockList, FlowMap, FlowList
+from RattleOwnership.References use RefValue
+from Rattle.grammar.types use Event
+from RattleGenerated.Prelude use Bool
+from Rattle.grammar.crate.given use content-given
+from Rattle.grammar.specs use content as unpadded
+from Rattle.grammar.crate.given use parse-given
+from Rattle.grammar.specs use tokens
+from Rattle.grammar.types use Move
+from RattleGenerated.Prelude use false
+
 
 abbrev pub word {𝓁} : word-given {𝓁, _}
 word = record {
   loop-rest = λ now. scan now.rest.now now.state now.i now.flow ≡ scan now.line.now Begin 0 now.flow;
+  loop-rest-measure = λ now. length now.rest;
+}
+
+abbrev pub seen {𝓁} : seen-given {𝓁, _}
+seen = record {
+  loop-k = λ now. present now.k-iterator now.key.now ≡ present now.keys.now now.key.now;
+}
+
+abbrev pub height : Frame → ℕ
+height Root = 1
+height (BlockMap _ _ p) = 1 + height p
+height (BlockList _ p) = 1 + height p
+height (FlowMap _ p) = 1 + height p
+height (FlowList p) = 1 + height p
+
+abbrev pub Frame-impl-Drop-drop-size : Frame → ℕ
+Frame-impl-Drop-drop-size = height
+
+abbrev pub depth-size : RefValue Frame → ℕ
+depth-size f = height f.now
+
+abbrev pub align-size : Frame → List Event → ℕ → ℕ → Bool → ℕ
+align-size f _ _ _ _ = height f
+
+abbrev pub close-size : Frame → List Event → ℕ
+close-size f _ = height f
+
+abbrev pub content {𝓁} : content-given {𝓁, _}
+content = record {
+  loop-ch = λ now. unpadded now.ch-iterator ≡ unpadded now.xs.now;
+}
+
+abbrev pub parse {𝓁} : parse-given {𝓁, _}
+parse = record {
+  loop-rest = λ now. tokens now.rest.now now.cursor now.l now.col now.spaced
+    ≡ tokens now.xs.now (Move 0 now.args.state) now.l now.c false;
   loop-rest-measure = λ now. length now.rest;
 }
 
