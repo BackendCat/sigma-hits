@@ -138,6 +138,29 @@ One rule, Metasploit SMB Authentication, accounts for 3,562.
 
 [How we compared the hits](docs/meaning.md#where-other-programs-answer-otherwise). Hayabusa counts rules whose log is present. This program also names the rules left without records.
 
+## Use it as a library
+
+`sigma::wildcard` matches code points. The proof says its answer equals the final cell of the
+[matching table](specs/Lib.antt). Tests check the meaning of `*` and `?` against Python.
+The API may change. [Build this example](docs/library.md).
+
+In `MODULE.bazel`
+
+```python
+bazel_dep(name = "rattle")
+bazel_dep(name = "sigma_hits")
+```
+
+In `src/main.rs`
+
+```rust
+fn main() {
+    let pattern = [97, 1114113]; // a*
+    println!("{}", sigma::wildcard(&pattern, &[97, 98])); // ab
+    println!("{}", sigma::wildcard(&pattern, &[98, 97])); // ba
+}
+```
+
 ## Guarantees
 
 sigma-hits is written in [Rattle](https://github.com/anthropics/rattle), a language like Rust with a proof checker. The proofs cover these properties.
