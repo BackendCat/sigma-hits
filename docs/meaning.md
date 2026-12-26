@@ -114,7 +114,7 @@ When `UserData.LogFileCleared.Channel` is present, rules see its value as `Chann
 The choice to match a missing field with `null` is specific to this backend.
 To match only an explicit JSON null, put `F: null` and `F|exists: true` in the same selection.
 
-A list of values means any of them, or all with `|all`. A map means all of its lines. A list of maps means any. Words without a field name are
+Lists match any value. `|all` requires at least two and matches all. Maps require every line. Lists of maps match any. Bare words are
 looked for inside each text of the record, but not in names of fields, nor in `__file`, `__offset`, `__id` and `__written`, which `evtx` adds.
 
 | Modifier | |
