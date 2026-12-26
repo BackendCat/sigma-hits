@@ -1,4 +1,5 @@
 pub mod Search
+pub mod Ends
 pub mod Account
 from Rattle.sigma.specs.Account use positions
 from Rattle.sigma.specs.Search use accepts

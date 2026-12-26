@@ -1,0 +1,62 @@
+-- A match has a witness, the number of characters before its end.
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, false, true, length, refl, ℕ, ◌+◌, ◌∷◌, ◌≡◌, ◌≤◌, ◌||◌
+from Prim.Native.Nat use zero, suc, ◌*◌
+from std.Logic use inl, inr, ◌⊎◌
+from Rattle.sigma.types use search-Gate as Gate, Take
+from Rattle.sigma.specs.Search use outside, languages, at, some_gap, accepts
+
+abbrev pub ends_at : List Gate → ℕ → List ℕ → List Bool → ℕ → ℕ → Bool
+ends_at c g [] old p zero = at (languages c old p outside []) g
+ends_at c g [] old p (suc i) = false
+ends_at c g (x ∷ xs) old p zero = at (languages c old p x []) g
+ends_at c g (x ∷ xs) old p (suc i) = ends_at c g xs (languages c old p x []) x i
+
+split : (a b : Bool) → (a || b) ≡ true → (a ≡ true) ⊎ (b ≡ true)
+split true b h = inl refl
+split false b h = inr h
+
+witness : (c : List Gate) (g : ℕ) (s : List ℕ) (old : List Bool) (p : ℕ)
+    → some_gap c g s old p ≡ true → (i : ℕ) × (ends_at c g s old p i ≡ true)
+witness c g [] old p h = (0, h)
+witness c g (x ∷ xs) old p h =
+    let row = languages c old p x [] in
+    elim (split (at row g) (some_gap c g xs row x) h) [
+        inl here ↦ (0, here)
+      | inr later ↦ let found = witness c g xs row x later in (suc found.0, found.1) ]
+
+include_end : (c : List Gate) (g : ℕ) (s : List ℕ) (old : List Bool) (p i : ℕ)
+    → ends_at c g s old p i ≡ true → some_gap c g s old p ≡ true
+include_end c g [] old p zero h = h
+include_end c g [] old p (suc i) h = grind h
+include_end c g (x ∷ xs) old p zero h = grind h
+include_end c g (x ∷ xs) old p (suc i) h =
+    grind (include_end c g xs (languages c old p x []) x i h)
+
+pub exact : (c : List Gate) (g : ℕ) (s : List ℕ) →
+    (accepts c g s ≡ true → (i : ℕ) × (ends_at c g s [] outside i ≡ true)) ×
+    ((i : ℕ) → ends_at c g s [] outside i ≡ true → accepts c g s ≡ true)
+exact c g s = (witness c g s [] outside, include_end c g s [] outside)
+
+-- Charge a full class scan even if evaluation stops at the first range.
+abbrev pub weight : List Gate → ℕ
+weight [] = 1
+weight (Take _ _ rs ∷ rest) = 1 + length rs + weight rest
+weight (_ ∷ rest) = 1 + weight rest
+
+abbrev pub work : List Gate → ℕ → List ℕ → List Bool → ℕ → ℕ
+work c g [] old p = weight c
+work c g (x ∷ xs) old p =
+    let row = languages c old p x [] in
+    weight c + cond (at row g) 0 (work c g xs row x)
+
+skip : (b : Bool) (n : ℕ) → cond b 0 n ≤ n
+skip true n = omega
+skip false n = omega
+
+pub bounded : (c : List Gate) (g : ℕ) (s : List ℕ) (old : List Bool) (p : ℕ)
+    → work c g s old p ≤ (length s + 1) * weight c
+bounded c g [] old p = omega
+bounded c g (x ∷ xs) old p =
+    let row = languages c old p x [] in
+    omega (skip (at row g) (work c g xs row x), bounded c g xs row x)
