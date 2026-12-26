@@ -1,0 +1,277 @@
+use super::{At, Kind, Node, Parsed, insert, marker};
+use super::inline::Cursor;
+
+struct Lines<'a> {
+    lines: Vec<&'a str>,
+    start: usize,
+    next: usize,
+    terminated: bool,
+}
+
+pub fn read(text: &str, start: usize) -> Parsed<Node> {
+    let mut lines = Vec::new();
+    for line in text.split('\n') {
+        let mut column = 1;
+        for c in line.chars() {
+            let n = c as u32;
+            if (n < 32 && n != 9) || (127 <= n && n < 160) ||
+                matches!(n, 0xfeff | 0xfffe | 0xffff | 0x2028 | 0x2029) {
+                return Err(At { line: start + lines.len(), column }.error("non-profile YAML character"));
+            }
+            column += c.len_utf8();
+        }
+        lines.push(line);
+    }
+    let terminated = text.ends_with('\n');
+    if terminated {
+        lines.pop();
+    }
+    let mut input = Lines { lines, next: 0, start, terminated };
+    let origin = At { line: start, column: 1 };
+    let mut head = input.peek().ok_or(origin.error("empty YAML document"))?;
+    if head.at.column == 1 && marker(head.rest, "---") {
+        head.skip(3);
+        head.finish()?;
+        input.next += 1;
+        head = input.peek().ok_or(head.at.error("empty YAML document"))?;
+    }
+
+    let node = input.block(head, 0)?;
+    if let Some(mut tail) = input.peek() {
+        if tail.at.column != 1 || !marker(tail.rest, "...") {
+            return Err(tail.at.error("unexpected indentation or extra node"));
+        }
+        tail.skip(3);
+        tail.finish()?;
+        input.next += 1;
+        if let Some(extra) = input.peek() {
+            return Err(extra.at.error("content after document end"));
+        }
+    }
+    Ok(node)
+}
+
+impl<'a> Lines<'a> {
+    fn peek(&mut self) -> Option<Cursor<'a>> {
+        while self.next < self.lines.len() {
+            let raw = self.lines[self.next];
+            let n = indentation(raw);
+            let body = &raw[n..];
+            if !body.is_empty() && !body.starts_with('#') {
+                let at = At { line: self.start + self.next, column: n + 1 };
+                return Some(Cursor::new(body, at));
+            }
+            self.next += 1;
+        }
+        None
+    }
+
+    fn block(&mut self, mut head: Cursor<'a>, depth: usize) -> Parsed<Node> {
+        let at = head.at;
+        if depth > 32 {
+            return Err(at.error("YAML depth exceeds 32"));
+        }
+        if head.peek() == 9 {
+            return Err(at.error("tab in indentation"));
+        }
+        if marker(head.rest, "-") {
+            let mut items = Vec::new();
+            loop {
+                self.next += 1;
+                head.skip(1);
+                head.spaces();
+                items.push(self.child(head, at.column, depth + 1, true)?);
+                let Some(next) = self.peek() else { break; };
+                if next.at.column != at.column || !marker(next.rest, "-") {
+                    break;
+                }
+                head = next;
+            }
+            return Ok(Node { at, kind: Kind::List(items) });
+        }
+        if !mapping(&head)? {
+            self.next += 1;
+            return self.inline(head, at.column, depth);
+        }
+
+        let mut entries = Vec::new();
+        loop {
+            let key_at = head.at;
+            let name = head.key(false)?;
+            self.next += 1;
+            let child = self.child(head, at.column, depth + 1, false)?;
+            insert(&mut entries, key_at, name, child)?;
+            let Some(next) = self.peek() else { break; };
+            if next.at.column != at.column || marker(next.rest, "-") ||
+                (at.column == 1 && marker(next.rest, "...")) {
+                break;
+            }
+            head = next;
+        }
+        Ok(Node { at, kind: Kind::Map(entries) })
+    }
+
+    fn child(&mut self, head: Cursor<'a>, parent: usize, depth: usize, item: bool) -> Parsed<Node> {
+        if depth > 32 {
+            return Err(head.at.error("YAML depth exceeds 32"));
+        }
+        if head.rest.is_empty() || head.peek() == b'#' {
+            if let Some(next) = self.peek() {
+                if next.at.column > parent ||
+                    (!item && next.at.column == parent && marker(next.rest, "-")) {
+                    if !marker(next.rest, "-") && !mapping(&next)? {
+                        self.next += 1;
+                        return self.inline(next, parent, depth);
+                    }
+                    return self.block(next, depth);
+                }
+            }
+            return Err(head.at.error("implicit empty value"));
+        }
+        if item && (marker(head.rest, "-") || mapping(&head)?) {
+            self.next -= 1;
+            return self.block(head, depth);
+        }
+        self.inline(head, parent, depth)
+    }
+
+    fn inline(&mut self, mut head: Cursor<'a>, parent: usize, depth: usize) -> Parsed<Node> {
+        if matches!(head.peek(), b'|' | b'>') {
+            return self.scalar(head, parent);
+        }
+        let mut node = head.value(depth, false)?;
+        let comment = head.rest.contains('#');
+        head.finish()?;
+        if let Kind::Plain(text) = &mut node.kind {
+            if !comment {
+                self.continue_plain(text, parent)?;
+            }
+        }
+        Ok(node)
+    }
+
+    fn continue_plain(&mut self, text: &mut String, parent: usize) -> Parsed<()> {
+        let mut blanks = 0;
+        while self.next < self.lines.len() {
+            let raw = self.lines[self.next];
+            let indent = indentation(raw);
+            if indent == raw.len() {
+                self.next += 1;
+                blanks += 1;
+                continue;
+            }
+            let body = &raw[indent..];
+            if indent < parent || body.starts_with('#') {
+                break;
+            }
+            let at = At { line: self.next + self.start, column: indent + 1 };
+            if body.starts_with('\t') {
+                return Err(at.error("tab in indentation"));
+            }
+            let width = profile::plain(body.as_bytes(), false);
+            let tail = &body[width..];
+            if tail.starts_with(':') {
+                return Err(at.advance(width).error("colon in plain continuation"));
+            }
+            if blanks == 0 {
+                text.push(' ');
+            }
+            for _ in 0..blanks {
+                text.push('\n');
+            }
+            blanks = 0;
+            text.push_str(super::inline::trim_end(&body[..width]));
+            self.next += 1;
+            if !tail.is_empty() {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    fn scalar(&mut self, mut head: Cursor<'a>, parent: usize) -> Parsed<Node> {
+        let at = head.at;
+        let fold = head.peek() == b'>';
+        head.skip(1);
+        let chomp = head.peek();
+        if chomp == b'-' || chomp == b'+' {
+            head.skip(1);
+        }
+        head.finish()?;
+
+        let mut text = String::new();
+        let mut margin = 0;
+        let mut pending = 0;
+        let mut deeper = false;
+        let mut leading = 0;
+        while self.next < self.lines.len() {
+            let raw = self.lines[self.next];
+            let indent = indentation(raw);
+            let newline = self.next + 1 < self.lines.len() || self.terminated;
+            if indent == raw.len() && (margin == 0 || indent <= margin) {
+                if margin == 0 && indent > leading {
+                    leading = indent;
+                }
+                if newline {
+                    pending += 1;
+                }
+                self.next += 1;
+                continue;
+            }
+            if indent < parent {
+                break;
+            }
+            if margin == 0 {
+                margin = indent;
+            }
+            if indent < margin || leading > margin {
+                return Err(At { line: self.start + self.next, column: indent + 1 }
+                    .error("invalid block scalar indentation"));
+            }
+            let content = &raw[margin..];
+            let more = indent > margin || content.starts_with('\t');
+            if fold && !text.is_empty() && !deeper && !more && pending > 0 {
+                if pending == 1 {
+                    text.push(' ');
+                }
+                pending -= 1;
+            }
+            for _ in 0..pending {
+                text.push('\n');
+            }
+            text.push_str(content);
+            deeper = more;
+            pending = if newline { 1 } else { 0 };
+            self.next += 1;
+        }
+        if chomp == b'+' {
+            for _ in 0..pending {
+                text.push('\n');
+            }
+        } else if chomp != b'-' && pending > 0 && !text.is_empty() {
+            text.push('\n');
+        }
+        Ok(Node { at, kind: Kind::Text(text) })
+    }
+}
+
+fn mapping(head: &Cursor<'_>) -> Parsed<bool> {
+    if matches!(head.peek(), b'{' | b'[' | b'|' | b'>') {
+        return Ok(false);
+    }
+    let mut probe = Cursor::new(head.rest, head.at);
+    probe.scalar(false)?;
+    probe.spaces();
+    Ok(probe.peek() == b':')
+}
+
+fn indentation(line: &str) -> usize {
+    let mut n = 0;
+    for b in line.bytes() {
+        if b != b' ' {
+            break;
+        }
+        n += 1;
+    }
+    n
+}

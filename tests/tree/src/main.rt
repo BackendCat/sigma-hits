@@ -1,0 +1,52 @@
+#![targets("x86_64-linux")]
+#![dialect(Rust)]
+
+use document::{Kind, Node};
+use std::{env, fs, io};
+
+fn main() -> u8 {
+    let mut files = env::args();
+    files.next();
+    for path in files {
+        let text = fs::read_to_string(path.as_str()).unwrap();
+        let mut out = String::new();
+        match document::read(&text, 1) {
+            Ok(node) => show(&node, &mut out),
+            Err(e) => {
+                eprintln!("{} {}:{} {}", path, e.at.line, e.at.column, e.reason);
+                out.push('!');
+            }
+        }
+        let mut bytes = out.as_bytes();
+        while !bytes.is_empty() {
+            let Ok(n) = io::write(1, bytes) else { return 2; };
+            if n == 0 {
+                return 2;
+            }
+            bytes = &bytes[n..];
+        }
+    }
+    0
+}
+
+fn show(node: &Node, out: &mut String) {
+    match &node.kind {
+        Kind::Plain(s) => out.push_str(&format!("p{}:{s}", s.len())),
+        Kind::Text(s) => out.push_str(&format!("s{}:{s}", s.len())),
+        Kind::Map(entries) => {
+            out.push('{');
+            for entry in entries {
+                out.push_str(&format!("{}:{}", entry.key.len(), entry.key));
+                show(&entry.value, out);
+            }
+            out.push('}');
+        }
+        Kind::List(items) => {
+            out.push('[');
+            for item in items {
+                show(item, out);
+            }
+            out.push(']');
+        }
+    }
+}
