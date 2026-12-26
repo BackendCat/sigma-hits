@@ -46,7 +46,7 @@ python3 -B tests/scalars.py /tmp bazel-bin/tests/tree/tree
 python3 -B tests/damage.py bazel-bin/tests/tree/tree bazel-bin/cli/sigma_hits SIGMA/rules
 ```
 
-`tests/compare.py` lists where Chainsaw, Zircolite and evtx-sigma-checker answer otherwise. If something new shows up there, it belongs into
+`tests/compare.py` lists where Hayabusa, Chainsaw, Zircolite and evtx-sigma-checker answer otherwise. If something new shows up there, it belongs into
 [docs/meaning.md](docs/meaning.md).
 
 ## A release

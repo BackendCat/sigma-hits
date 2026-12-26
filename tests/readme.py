@@ -54,6 +54,12 @@ with tempfile.TemporaryDirectory() as name:
     done = shell(re.search(r"jq .*(?= \| sort)", block("README.md", "timeline"), re.DOTALL)[0], folder, json.dumps(hit))
     assert done.stdout == "2026\tT\ta?[2J??b\n", done
 
+    done = shell(block("docs/meaning.md", "trace example"), folder)
+    assert done.returncode == 0 and [json.loads(line)["line"] for line in done.stdout.splitlines()] == [1], done
+    row, other, summary = map(json.loads, done.stderr.splitlines())
+    assert other["kind"] == "no_rule" and other["records"] == 1, done
+    assert row["records"] == 1 and summary["complete"] and summary["hits"] == 1, done
+
     nested = {"a": {"b": [1.5, None], "c": False}, "d": "x", "e": 7, "f": {}}
     done = shell(block("docs/json.md", "flatten"), folder, json.dumps(nested))
     assert json.loads(done.stdout) == {"a.b.0": "1.5", "a.b.1": None, "a.c": False, "d": "x", "e": "7"}, done

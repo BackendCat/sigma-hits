@@ -60,6 +60,27 @@ sigma-hits --windows --kernel-file 60100=file_access --kernel-file 60101=file_re
   `--log product=windows,category=file_access` runs each applicable rule on
   every input record. This mode trusts your classification and expects no end line.
 
+Try both operations in an empty directory. Both records have the name
+the rule asks for. Only the first is an access, so expect one hit on
+line 1 and status 0.
+
+<!-- trace example -->
+```bash
+cat > read.yml <<'RULE'
+title: Read a report
+logsource: {product: windows, category: file_access}
+detection:
+    report:
+        FileName|endswith: '.pdf'
+    condition: report
+RULE
+sigma-hits --windows --json --kernel-file 60100=file_access --kernel-file 60101=file_rename read.yml <<'EVENTS'
+{"Provider_Name":"Microsoft-Windows-Kernel-File","EventID":60100,"FileName":"Report.PDF"}
+{"Provider_Name":"Microsoft-Windows-Kernel-File","EventID":"60101","FileName":"Report.PDF"}
+{"__end":"evtx","records":2,"status":0}
+EVENTS
+```
+
 ## Names of fields
 
 Names are compared exactly, with case. For Windows events, these names are added, if the event doesn't have them already:
