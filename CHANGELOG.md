@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- With `--windows`, an event marked as damaged now gives status 2 (3 if rules were also refused), even when the final count is correct. Hits are kept.
+
 ## 0.3.0
 
 - Add optional unproved builds for macOS, ARM64 Linux and older x86-64 Linux PCs. See [installation](docs/portable.md).

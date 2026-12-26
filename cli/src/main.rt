@@ -74,6 +74,10 @@ impl Totals {
     fn complete(&self) -> bool {
         self.whole && self.runs.as_ref().map_or(true, |runs| runs.complete())
     }
+
+    fn input_error(&self) -> bool {
+        !self.complete() || self.bad_count > 0 || self.partial > 0
+    }
 }
 
 fn main() -> u8 {

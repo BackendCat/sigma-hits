@@ -17,7 +17,7 @@ The count includes every event line, even one that sigma-hits could not read.
 The end line never goes to a rule. The name `__end` is reserved by evtx.
 Windows events may have up to 1024 fields. The 4 MiB line limit includes the final LF. Integers allow up to 128 characters including a minus sign.
 A larger event counts toward the end check and is reported as unreadable.
-The Windows report omits "No rule hit" if the stream was incomplete or any event was unreadable.
+The Windows report omits "No rule hit" if the stream was incomplete or any event was unreadable or marked as damaged.
 
 You can join runs with `cat` or a loop. Each count starts at zero after the previous end.
 An event after an end starts another run and needs its own end. A missing or invalid end,
@@ -25,7 +25,7 @@ a wrong count or any evtx error makes the whole report incomplete, even if the l
 A cut exactly between runs leaves a valid stream. Check how many runs you expected.
 
 evtx status 1 means damage and 2 means failure. Either sets the input error bit in sigma-hits,
-as does an incomplete stream. The exit status is 2, or 3 if rules were also refused.
+as does an incomplete stream or an event marked as damaged. The exit status is 2, or 3 if rules were also refused.
 Hits already written still describe the records received.
 
 `--log` and `--any-log` take ordinary records. Neither checks for an end line.

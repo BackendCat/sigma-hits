@@ -452,7 +452,10 @@ def windows():
     done = call(["--windows", folder({"r.yml": field("CommandLine: 'a?b'", log="{product: windows}")})], json.dumps(marked).encode() + b"\n" + end(1))
     equal("an event that is not whole", (done.returncode, b"NOT whole: 1 record, as evtx marked" in done.stdout,
                                          b"NOT whole: 1 of them, see below" in done.stdout,
-                                         b"Hits by level: 1 high" in done.stdout), (0, True, True, True))
+                                         b"Hits by level: 1 high" in done.stdout), (2, True, True, True))
+    quiet = call(["--windows", folder({"r.yml": field("CommandLine: other", log="{product: windows}")})],
+                 json.dumps(marked).encode() + b"\n" + end(1))
+    equal("no all-clear for a partial event", (quiet.returncode, b"No rule hit." in quiet.stdout), (2, False))
     hidden = {"Channel": "Security", "EventID": 1, "CommandLine": "a_b", "__hidden": "true", "__source": "covered"}
     for name in ("__hidden|exists: true", "__source: covered"):
         routed("where an event was is no field", "{product: windows, service: security}", [hidden], [], name)
@@ -468,6 +471,7 @@ def windows():
                                 "HIDDEN, line 1\n" in text, "NOT whole: 1 of them" in text), (count > 0, count > 0, count > 0, partial))
         summary = json.loads(call(["--windows", "--json", path], lines).stderr.splitlines()[-1])
         equal("hidden events counted", (summary["hidden"], summary["partial"], summary["complete"]), (count, int(partial), True))
+        equal("damage sets the input error bit", summary["status"], 2 if partial else 0)
     done = call(["--windows", folder({"r.yml": field("CommandLine: 'a?b'", log="{product: windows}")})], json.dumps(plain).encode() + b"\n" + end(1))
     equal("an event that is whole", b"NOT whole" in done.stdout, False)
     routed("cleared log", "{product: windows, service: system}", [cleared], [1], "Channel: Setup")

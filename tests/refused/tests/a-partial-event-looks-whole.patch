@@ -1,0 +1,7 @@
+--- a/cli/src/main.rt
++++ b/cli/src/main.rt
+@@ -78,3 +78,3 @@
+     fn input_error(&self) -> bool {
+-        !self.complete() || self.bad_count > 0 || self.partial > 0
++        !self.complete() || self.bad_count > 0
+     }
