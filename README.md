@@ -55,12 +55,12 @@ For x86-64 Linux. In an empty folder, this gives the answer above:
 <!-- script -->
 ```bash
 mkdir Logs sigma &&
-  curl -fLO "https://github.com/BackendCat/evtx/releases/download/v0.2.1/evtx-0.2.1-linux-x86_64.tar.gz{,.sha256}" &&
+  curl -fLO "https://github.com/BackendCat/evtx/releases/download/v1.0.0/evtx-1.0.0-linux-x86_64.tar.gz{,.sha256}" &&
   curl -fLO "https://github.com/BackendCat/sigma-hits/releases/download/v0.3.0/sigma-hits-0.3.0-linux-x86_64.tar.gz{,.sha256}" &&
-  sha256sum -c evtx-0.2.1-linux-x86_64.tar.gz.sha256 sigma-hits-0.3.0-linux-x86_64.tar.gz.sha256 && tar -xf evtx-0.2.1-linux-x86_64.tar.gz && tar -xf sigma-hits-0.3.0-linux-x86_64.tar.gz &&
+  sha256sum -c evtx-1.0.0-linux-x86_64.tar.gz.sha256 sigma-hits-0.3.0-linux-x86_64.tar.gz.sha256 && tar -xf evtx-1.0.0-linux-x86_64.tar.gz && tar -xf sigma-hits-0.3.0-linux-x86_64.tar.gz &&
   curl -fLo Logs/Sysmon.evtx https://raw.githubusercontent.com/SigmaHQ/sigma/7e5653f48a85fd2e12f79f2ead7451776e49dce0/regression_data/rules/windows/process_creation/proc_creation_win_certutil_download/19b08b1c-861d-4e75-a1ef-ea0c1baf202b.evtx &&
   curl -fL https://github.com/SigmaHQ/sigma/archive/7e5653f48a85fd2e12f79f2ead7451776e49dce0.tar.gz | tar -xz --strip-components=1 -C sigma &&
-  PATH=$PWD/evtx-0.2.1-linux-x86_64:$PWD/sigma-hits-0.3.0-linux-x86_64:$PATH &&
+  PATH=$PWD/evtx-1.0.0-linux-x86_64:$PWD/sigma-hits-0.3.0-linux-x86_64:$PATH &&
   evtx --flat Logs 2> evtx.txt | sigma-hits --windows sigma/rules/windows
 ```
 <!-- status 1 -->
@@ -68,7 +68,7 @@ mkdir Logs sigma &&
 The status is 1 because 9 rules were refused. To install both programs:
 
 ```sh
-sudo install evtx-0.2.1-linux-x86_64/evtx sigma-hits-0.3.0-linux-x86_64/sigma-hits /usr/local/bin/
+sudo install evtx-1.0.0-linux-x86_64/evtx sigma-hits-0.3.0-linux-x86_64/sigma-hits /usr/local/bin/
 ```
 
 Check the build with `gh attestation verify sigma-hits-0.3.0-linux-x86_64.tar.gz --repo BackendCat/sigma-hits`.
