@@ -138,6 +138,28 @@ pub fn judge(plans: &[Plan], fields: &[Value], words: &[Vec<u32>]) -> Vec<bool>
     answers
 }
 
+pub fn check(plans: &[Plan], fields: &[Value], words: &[Vec<u32>]) -> (usize, Vec<usize>)
+    ensures count { result.0 ≡ length plans.now }
+    ensures hits { result.1 ≡ positions true 0 (specs.answers plans.now fields.now words.now) }
+{
+    let answers = judge(plans, fields, words);
+    (answers.len(), matching(&answers))
+}
+
+fn matching(answers: &[bool]) -> Vec<usize>
+    ensures { result ≡ positions true 0 answers.now }
+{
+    let mut indices = Vec::new();
+    let mut index = 0;
+    for &hit in answers {
+        if hit {
+            indices.push(index);
+        }
+        index += 1;
+    }
+    indices
+}
+
 fn run(plan: &Plan, fields: &[Value], words: &[Vec<u32>]) -> bool
     ensures { result ≡ specs.run plan.now fields.now words.now }
 {
@@ -229,6 +251,10 @@ fn ordered_negation() {
     assert_eq!(decisions.len(), 2);
     assert!(decisions[0]);
     assert!(!decisions[1]);
+    let (count, hits) = check(&plans, &fields, &[]);
+    assert_eq!(count, 2);
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0], 0);
 }
 
 pub fn partition(flags: &[bool]) -> (Vec<usize>, Vec<usize>)

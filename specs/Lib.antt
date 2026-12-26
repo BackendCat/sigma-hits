@@ -1,4 +1,5 @@
 pub mod Account
+from Rattle.sigma.specs.Account use positions
 
 from RattleGenerated.Prelude use
     Bool, List, refl, [], cond, drop, eqb, false, length, ltb, not, true, ℕ,
@@ -135,3 +136,7 @@ pub every_answer : (ps : List Plan) (f : List Value) (w : List (List ℕ))
     → length (answers ps f w) ≡ length ps
 every_answer [] f w = refl
 every_answer (p ∷ ps) f w = omega (every_answer ps f w)
+
+pub every_hit : (rules : List Rule) (f : List Value) (w : List (List ℕ))
+    → positions true 0 (answers (plans rules) f w) ≡ positions true 0 (meanings rules f w)
+every_hit rules f w = rw (every_rule rules f w) refl

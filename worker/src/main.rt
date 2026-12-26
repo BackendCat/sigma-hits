@@ -1,7 +1,7 @@
 #![targets("x86_64-linux")]
 #![dialect(Rust)]
 
-use sigma::{Pattern, Plan, Probe, Rule, Value, compile, judge, partition};
+use sigma::{Pattern, Plan, Probe, Rule, Value, check, compile, partition};
 use std::io;
 
 const LIMIT: usize = 16 * 1024 * 1024;
@@ -68,12 +68,10 @@ fn match_line(plans: &[Plan], packet: &mut Packet, hits: &mut Vec<u8>) -> Option
         words.push(packet.vector()?);
     }
 
-    let answers = judge(plans, &fields, &words);
-    hits.extend_from_slice(&(answers.len() as u32).to_le_bytes());
-    for (index, &hit) in answers.iter().enumerate() {
-        if hit {
-            hits.extend_from_slice(&(index as u32).to_le_bytes());
-        }
+    let (count, indices) = check(plans, &fields, &words);
+    hits.extend_from_slice(&(count as u32).to_le_bytes());
+    for &index in &indices {
+        hits.extend_from_slice(&(index as u32).to_le_bytes());
     }
     hits.extend_from_slice(&u32::MAX.to_le_bytes());
     Some(())
