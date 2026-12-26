@@ -1,14 +1,15 @@
 pub mod Search
 pub mod Account
 from Rattle.sigma.specs.Account use positions
+from Rattle.sigma.specs.Search use accepts
 
 from RattleGenerated.Prelude use
-    Bool, List, refl, [], cond, drop, eqb, false, length, ltb, not, true, ℕ,
+    Bool, List, refl, [], cond, drop, eqb, false, length, leb, ltb, not, true, ℕ,
     ◌&&◌, ◌+◌, ◌++◌, ◌∷◌, ◌≡◌, ◌||◌
 from native.List use get_or
 from Rattle.core.specs.Sequences.Search use starts_with, ends_with
 from Rattle.sigma.types use
-    Value, Absent, Scalar, Text, Pattern, Literal, Prefix, Suffix, Substring, Wild,
+    Value, Absent, Scalar, Text, Pattern, Literal, Prefix, Suffix, Substring, Wild, Regular,
     Probe, Presence, Is, Field, Words, Compare, Rule, Test, Both, Either, Negate,
     Plan, Check, Conjoin, Disjoin, Span, Never, Blank, Any
 
@@ -47,6 +48,12 @@ matches (Prefix p) text = starts_with eqb text p
 matches (Suffix p) text = ends_with eqb text p
 matches (Substring p) text = contains p text
 matches (Wild p) text = wildcard p text
+matches (Regular code goal minimum required) text =
+    leb minimum (length text) && contains required text && accepts code goal text
+
+abbrev pub spelling : Pattern → (List ℕ × List ℕ) → List ℕ
+spelling (Regular _ _ _ _) pair = pair.1
+spelling _ pair = pair.0
 
 abbrev pub present : Value → Bool
 present Absent = false
@@ -63,16 +70,16 @@ field p Absent = false
 field p (Scalar _) = false
 field p (Text x) = matches p x
 
-abbrev pub keyword : Pattern → List (List ℕ) → Bool
+abbrev pub keyword : Pattern → List (List ℕ × List ℕ) → Bool
 keyword p [] = false
-keyword p (x ∷ xs) = matches p x || keyword p xs
+keyword p (x ∷ xs) = matches p (spelling p x) || keyword p xs
 
 abbrev pub compare : Bool → Value → Value → Bool
 compare partial (Text x) (Text y) = cond partial (contains y x) (equal x y)
 compare partial (Scalar x) (Scalar y) = not partial && equal x y
 compare _ _ _ = false
 
-abbrev pub probe : Probe → List Value → List (List ℕ) → Bool
+abbrev pub probe : Probe → List Value → List (List ℕ × List ℕ) → Bool
 probe (Presence k) fields words = present (get_or fields k Absent)
 probe (Is k p) fields words = scalar p (get_or fields k Absent)
 probe (Field k p) fields words = field p (get_or fields k Absent)
@@ -80,7 +87,7 @@ probe (Words p) fields words = keyword p words
 probe (Compare i j partial) fields words =
     compare partial (get_or fields i Absent) (get_or fields j Absent)
 
-abbrev pub meaning : Rule → List Value → List (List ℕ) → Bool
+abbrev pub meaning : Rule → List Value → List (List ℕ × List ℕ) → Bool
 meaning (Test p) f w = probe p f w
 meaning (Both a b) f w = meaning a f w && meaning b f w
 meaning (Either a b) f w = meaning a f w || meaning b f w
@@ -97,16 +104,16 @@ compile (Either a b) flip =
     cond flip (Conjoin (compile a flip) (compile b flip)) (Disjoin (compile a flip) (compile b flip))
 compile (Negate a) flip = compile a (not flip)
 
-abbrev pub run : Plan → List Value → List (List ℕ) → Bool
+abbrev pub run : Plan → List Value → List (List ℕ × List ℕ) → Bool
 run (Check p flip) f w = invert flip (probe p f w)
 run (Conjoin a b) f w = run a f w && run b f w
 run (Disjoin a b) f w = run a f w || run b f w
 
-abbrev pub answers : List Plan → List Value → List (List ℕ) → List Bool
+abbrev pub answers : List Plan → List Value → List (List ℕ × List ℕ) → List Bool
 answers [] f w = []
 answers (p ∷ ps) f w = run p f w ∷ answers ps f w
 
-abbrev pub meanings : List Rule → List Value → List (List ℕ) → List Bool
+abbrev pub meanings : List Rule → List Value → List (List ℕ × List ℕ) → List Bool
 meanings [] f w = []
 meanings (r ∷ rs) f w = meaning r f w ∷ meanings rs f w
 
@@ -125,7 +132,7 @@ planSize (Check _ _) = 1
 planSize (Conjoin a b) = planSize a + planSize b + 1
 planSize (Disjoin a b) = planSize a + planSize b + 1
 
-pub correct : (r : Rule) (flip : Bool) (f : List Value) (w : List (List ℕ))
+pub correct : (r : Rule) (flip : Bool) (f : List Value) (w : List (List ℕ × List ℕ))
     → run (compile r flip) f w ≡ invert flip (meaning r f w)
 correct (Test p) flip f w = refl
 correct (Both a b) true f w = grind (correct a true f w, correct b true f w)
@@ -135,17 +142,17 @@ correct (Either a b) false f w = rw (correct a false f w, correct b false f w) r
 correct (Negate a) true f w = grind (correct a false f w)
 correct (Negate a) false f w = correct a true f w
 
-pub every_rule : (rules : List Rule) (f : List Value) (w : List (List ℕ))
+pub every_rule : (rules : List Rule) (f : List Value) (w : List (List ℕ × List ℕ))
     → answers (plans rules) f w ≡ meanings rules f w
 every_rule [] f w = refl
 every_rule (r ∷ rs) f w = rw (correct r false f w, every_rule rs f w) refl
 
-pub every_answer : (ps : List Plan) (f : List Value) (w : List (List ℕ))
+pub every_answer : (ps : List Plan) (f : List Value) (w : List (List ℕ × List ℕ))
     → length (answers ps f w) ≡ length ps
 every_answer [] f w = refl
 every_answer (p ∷ ps) f w = omega (every_answer ps f w)
 
-pub every_hit : (rules : List Rule) (f : List Value) (w : List (List ℕ))
+pub every_hit : (rules : List Rule) (f : List Value) (w : List (List ℕ × List ℕ))
     → positions true 0 (answers (plans rules) f w) ≡ positions true 0 (meanings rules f w)
 every_hit rules f w = rw (every_rule rules f w) refl
 
@@ -269,7 +276,7 @@ both_fits partial Blank Any v w h k = any_fits (compare partial v w)
 both_fits partial Any Blank v w h k = any_fits (compare partial v w)
 both_fits partial Any Any v w h k = any_fits (compare partial v w)
 
-probe_fits : (p : Probe) (s : List Span) (f : List Value) (w : List (List ℕ)) → Within s f
+probe_fits : (p : Probe) (s : List Span) (f : List Value) (w : List (List ℕ × List ℕ)) → Within s f
     → allows (guess p s) (probe p f w) ≡ true
 probe_fits (Presence k) s f w h = present_fits (span s k) (get_or f k Absent) (h k)
 probe_fits (Is k p) s f w h = scalar_fits p (span s k) (get_or f k Absent) (h k)
@@ -297,7 +304,7 @@ parted c d true b h k = grind (h, k)
 parted c d false true h k = grind (h, k)
 parted c d false false h k = grind (h, k)
 
-pub could_is_sound : (p : Plan) (s : List Span) (f : List Value) (w : List (List ℕ)) → Within s f
+pub could_is_sound : (p : Plan) (s : List Span) (f : List Value) (w : List (List ℕ × List ℕ)) → Within s f
     → allows (could p s) (run p f w) ≡ true
 could_is_sound (Check p flip) s f w h = flipped (guess p s) (probe p f w) flip (probe_fits p s f w h)
 could_is_sound (Conjoin a b) s f w h =

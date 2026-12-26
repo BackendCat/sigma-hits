@@ -121,7 +121,7 @@ fn ask(event: &Json, group: &mut Group, hits: &mut Vec<usize>) -> Result<(), &'s
     }
     let mut words = Vec::new();
     for text in texts {
-        words.push(symbols(&text, false, false));
+        words.push((symbols(&text, false, false), symbols(&text, true, false)));
     }
     group.records += 1;
     let (count, indices) = check(&group.plans, &fields, &words);

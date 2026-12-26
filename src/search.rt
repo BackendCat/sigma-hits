@@ -3,7 +3,7 @@
 
 ghost { from Rattle.sigma.specs.Search use word, member, holds, languages, accepts };
 
-#[derive(Drop)]
+#[derive(Drop, Clone)]
 pub enum Gate {
     Always,
     Never,

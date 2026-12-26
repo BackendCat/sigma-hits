@@ -84,6 +84,7 @@ pub enum Pattern {
     Suffix(Vec<u32>),
     Substring(Vec<u32>),
     Wild(Vec<u32>),
+    Regular(Vec<search::Gate>, usize, usize, Vec<u32>),
 }
 
 #[derive(Drop)]
@@ -131,7 +132,7 @@ pub fn compile(rule: Rule, flip: bool) -> Plan
     }
 }
 
-pub fn judge(plans: &[Plan], fields: &[Value], words: &[Vec<u32>]) -> Vec<bool>
+pub fn judge(plans: &[Plan], fields: &[Value], words: &[(Vec<u32>, Vec<u32>)]) -> Vec<bool>
     ensures { result ≡ specs.answers plans.now fields.now words.now }
     ensures count { length result ≡ length plans.now }
 {
@@ -157,7 +158,7 @@ pub enum Span {
 pub fn could(plan: &Plan, spans: &[Span]) -> (bool, bool)
     ensures { result ≡ specs.could plan.now spans.now }
     ensures sound {
-        (fields : List types.Value) (words : List (List ℕ)) → specs.Within spans.now fields →
+        (fields : List types.Value) (words : List (List ℕ × List ℕ)) → specs.Within spans.now fields →
         specs.allows result (specs.run plan.now fields words) ≡ true
     }
 {
@@ -213,7 +214,7 @@ fn span(spans: &[Span], k: usize) -> Span
     Span::Never
 }
 
-pub fn check(plans: &[Plan], fields: &[Value], words: &[Vec<u32>]) -> (usize, Vec<usize>)
+pub fn check(plans: &[Plan], fields: &[Value], words: &[(Vec<u32>, Vec<u32>)]) -> (usize, Vec<usize>)
     ensures count { result.0 ≡ length plans.now }
     ensures hits { result.1 ≡ positions true 0 (specs.answers plans.now fields.now words.now) }
 {
@@ -235,7 +236,7 @@ fn matching(answers: &[bool]) -> Vec<usize>
     indices
 }
 
-fn run(plan: &Plan, fields: &[Value], words: &[Vec<u32>]) -> bool
+fn run(plan: &Plan, fields: &[Value], words: &[(Vec<u32>, Vec<u32>)]) -> bool
     ensures { result ≡ specs.run plan.now fields.now words.now }
 {
     match plan {
@@ -248,7 +249,7 @@ fn run(plan: &Plan, fields: &[Value], words: &[Vec<u32>]) -> bool
     }
 }
 
-fn probe(test: &Probe, fields: &[Value], words: &[Vec<u32>]) -> bool
+fn probe(test: &Probe, fields: &[Value], words: &[(Vec<u32>, Vec<u32>)]) -> bool
     ensures { result ≡ specs.probe test.now fields.now words.now }
 {
     match test {
@@ -298,11 +299,15 @@ fn compare(left: &Value, right: &Value, part: bool) -> bool
     }
 }
 
-fn keyword(pattern: &Pattern, words: &[Vec<u32>]) -> bool
+fn keyword(pattern: &Pattern, words: &[(Vec<u32>, Vec<u32>)]) -> bool
     ensures { result ≡ specs.keyword pattern.now words.now }
 {
     for word in words {
-        if matches_text(pattern, word) {
+        let hit = match pattern {
+            Pattern::Regular(_, _, _, _) => matches_text(pattern, &word.1),
+            _ => matches_text(pattern, &word.0),
+        };
+        if hit {
             return true;
         }
     }
@@ -318,6 +323,9 @@ fn matches_text(pattern: &Pattern, text: &[u32]) -> bool
         Pattern::Suffix(p) => text.ends_with(p),
         Pattern::Substring(p) => contains(text, p),
         Pattern::Wild(p) => wildcard(p, text),
+        Pattern::Regular(code, goal, minimum, required) => {
+            text.len() >= *minimum && contains(text, required) && search::find(code, *goal, text)
+        }
     }
 }
 

@@ -42,7 +42,7 @@ Plan-impl-Drop-drop-size = planSize
 abbrev pub compile-size : Rule → Bool → ℕ
 compile-size r _ = ruleSize r
 
-abbrev pub run-size : RefValue Plan → RefValue (List Value) → RefValue (List (List ℕ)) → ℕ
+abbrev pub run-size : RefValue Plan → RefValue (List Value) → RefValue (List (List ℕ × List ℕ)) → ℕ
 run-size p _ _ = planSize p.now
 
 abbrev pub judge {𝓁} : judge-given {𝓁, _}
