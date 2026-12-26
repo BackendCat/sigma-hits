@@ -431,6 +431,12 @@ def windows():
                          ("registry_event", [12, 13, 14]), ("pipe_created", [17, 18]), ("dns_query", [22])]:
         routed(name, "{product: windows, category: " + name + "}", numbered, wanted)
 
+    logon = {"Channel": "Security", "EventID": 4624, "LogonProcessName": "NtLmSsp "}
+    routed("keep trailing space", "{product: windows, service: security}",
+           [logon, dict(logon, LogonProcessName="NtLmSsp")], [2], "LogonProcessName: ntlmssp")
+    routed("quoted zeros", "{product: windows, category: registry_set}",
+           [{"Channel": SYSMON, "EventID": 13, "Details": value} for value in ("00000429", "429", 429)],
+           [1], "Details|contains: '00000429'")
     defender = {"Channel": "Microsoft-Windows-Windows Defender/Operational", "EventID": 5007, "New Value": r"HKLM\x"}
     routed("spaces", "{product: windows, service: windefend}", [defender], [1], "NewValue|startswith: HKLM")
     wmi = {"Channel": "Microsoft-Windows-WMI-Activity/Operational", "EventID": 5858, "UserData.Failure.Operation": "Start"}
@@ -477,6 +483,85 @@ def windows():
         equal(body, (told["fate"], told["missing"]), (fate, missing))
 
 
+def authors():
+    # First refusals in historical Windows rule revisions, plus routing and value errors.
+    source = "title: Demo\nlogsource:\n    product: windows\n    service: security\ndetection:\n    pick:\n        F: 'x'\n    condition: pick\n"
+    mistakes = [
+        ("title:", "reference:", 1, "references"),
+        ("    condition", "     condition", 8, "align"),
+        ("condition: pick", "condition: pik", 8, "unknown selection pik"),
+        ("F: 'x'", "F: 'x'\n        F: 'z'", 8, "duplicate key"),
+        ("service: security", "description: local", 4, "definition"),
+        ("F: 'x'", "F|contain: 'x'", 7, "unsupported modifier contain"),
+        ("condition: pick", "condition: 1 of pick", 8, "pick*"),
+        ("F: 'x'", "F|all: ['x']", 7, "remove |all"),
+        ("F: 'x'", "F: 'x' junk", 7, "extra text"),
+        ("F: 'x'", "F: 'x", 7, "closing quote"),
+        ("service: security", "service: nowhere", 4, "unknown Windows service nowhere"),
+        ("service: security", "category: file_access", 4, "--kernel-file ID=file_access"),
+        ("F: 'x'", "F|contains: 00000429", 7, "'00000429'"),
+        ("F: 'x'", "F|expand: '%site%'", 7, "replace the placeholder"),
+    ]
+    # Include a good document in front. All reported lines must be file-relative.
+    files = {f"case{i}.yml": source + "---\n" + source.replace(old, new)
+             for i, (old, new, _, _) in enumerate(mistakes)}
+    path = folder(files)
+    lines = b'{"Channel":"Security","F":"x"}\n' + end(1)
+    human = call(["--windows", path], lines)
+    data = call(["--windows", "--json", path], lines)
+    equal("author status", (human.returncode, data.returncode), (1, 1))
+    rejected = {r["source"]: r for r in map(json.loads, data.stderr.splitlines()) if r.get("fate") == "refused"}
+    equal("one refusal per file", len(rejected), len(files))
+    for i, (_, _, line, suggestion) in enumerate(mistakes):
+        name = str(path / f"case{i}.yml") + "#2"
+        row = rejected[name]
+        equal(f"location {i}", row["line"], 9 + line)
+        equal(f"guidance {i} in {row['reason']}", suggestion in row["reason"], True)
+        location = f"{name}:{9 + line}:{row['column']}: {row['reason']}"
+        equal(f"author sees {location}", location in human.stdout.decode(), True)
+
+
+def kernel_file():
+    access = "{product: windows, category: file_access}"
+    rename = "{product: windows, category: file_rename}"
+    rules = "---\n".join([field("FileName|endswith: .txt", log=access, title="Read"),
+                         field("TargetFilename|endswith: .txt", log=rename, title="Rename")])
+    event = dict(Provider_Name="Microsoft-Windows-Kernel-File", EventID=60100,
+                 FileName="a.txt", TargetFilename="b.txt", Channel="Lab")
+    events = [event, dict(event, EventID="60101"), dict(event, EventID=60102),
+              dict(event, EventID=60103), dict(event, Provider_Name="Other"),
+              dict(event, FileName="a.csv"), dict(event, EventID=60101, TargetFilename="b.csv"),
+              dict(event, EventID=True), dict(event, EventID="060100"), dict(event, EventID=None),
+              {"EventID": 60100, "FileName": "a.txt", "UserData.X.Provider_Name": event["Provider_Name"]},
+              {"Provider_Name": event["Provider_Name"], "FileName": "a.txt"},
+              dict(event, EventID=60101, Provider_Name="Other")]
+    lines = b"".join(json.dumps(e).encode() + b"\n" for e in events) + end(len(events))
+    mode = ["--windows", "--kernel-file", "60100=file_access", "--kernel-file", "60101=file_rename",
+            "--kernel-file", "60102=file_access"]
+    status, hits, rows, _ = run(rules, lines, mode)
+    equal("trace routing", [(h["title"], h["line"]) for h in hits], [("Read", 1), ("Rename", 2), ("Read", 3)])
+    equal("trace records", (status, [r["records"] for r in rows]), (0, [3, 2]))
+    status, _, rows, _ = run(rules, lines, mode[:3])
+    equal("no rename IDs", (status, [r["fate"] for r in rows]), (1, ["ran", "refused"]))
+    status, _, rows, _ = run(rules, lines, ["--windows"])
+    equal("no default mapping", (status, [r["fate"] for r in rows]), (3, ["refused", "refused"]))
+    status, _, rows, _ = run(rules, b'{"Channel":"Security","EventID":60100}\n' + end(1), mode)
+    equal("other provider", (status, [r["fate"] for r in rows]), (2, ["no_record", "no_record"]))
+    restricted = field("FileName|exists: true", log="{product: windows, category: file_access, service: security}")
+    equal("keep service constraint", run(restricted, lines, mode)[2][0]["fate"], "no_record")
+    edge = ["--windows", "--kernel-file", "0=file_access", "--kernel-file", "65535=file_rename"]
+    pairs = [dict(event, EventID=i) for i in (0, "65535", "65535 ", "0", 65535)]
+    data = b"".join(json.dumps(e).encode() + b"\n" for e in pairs) + end(len(pairs))
+    status, hits, rows, _ = run(rules, data, edge)
+    equal("trace ID limits", [(h["title"], h["line"]) for h in hits],
+          [("Read", 1), ("Rename", 2), ("Read", 4), ("Rename", 5)])
+    for bad in ["60100=file_rename", "60101=file_rename", "01=file_access", "+1=file_access", "65536=file_access",
+                "1=file_event", "1", "=", "x=file_access", "-1=file_rename"]:
+        done = call([*mode, "--kernel-file", bad, folder({"test.yml": rules})], lines)
+        equal(f"bad mapping {bad}", (done.returncode, b"--kernel-file" in done.stderr), (2, True))
+    equal("mapping on another log", call(["--any-log", *mode[1:], "x"], lines).returncode, 2)
+
+
 def could():
     """A rule said to be unable to hit must not hit, whatever the fields that were there had held."""
     parts = ["F: x", "F: ''", "F: 1", "F: null", "F|exists: true", "F|contains: x", "F: '*'", "F|fieldref: G", "G: y"]
@@ -504,7 +589,7 @@ def logs():
                       ["--log", "product=", good], ["--colour", "--any-log", good]):
         done = call(arguments, b'{"F":"x"}\n')
         equal(f"wrong call {arguments}", (done.returncode, done.stdout, done.stderr[:12]), (2, b"", b"sigma-hits: "))
-    equal("--version", call(["--version"], b"").stdout[:11], b"sigma-hits ")
+    equal("--version", call(["--version"], b"").stdout, b"sigma-hits 0.3.0\n")
 
 
 def files():
@@ -613,6 +698,6 @@ def cost():
     equal("many hits of one record in 300 MiB", (hits, child.returncode), (300, 0))
 
 
-for part in (reading, meaning, expressions, random_expressions, refused, seam, widths, windows, could, logs, files, streams, report, cost):
+for part in (reading, meaning, expressions, random_expressions, refused, seam, widths, windows, kernel_file, authors, could, logs, files, streams, report, cost):
     part()
 print(checks, "checks of the program")

@@ -39,6 +39,7 @@ These need files by others, and PyYAML for the last three. The first three have 
 ```sh
 python3 -B tests/taxonomy.py sigma-appendix-taxonomy.md    # the table of logs
 python3 -B tests/sigmahq.py SIGMA EVTX                     # SigmaHQ's rules on their own logs
+python3 -B tests/trace.py SIGMA                            # coverage and generated trace events at 7e5653f
 python3 -B tests/readme.py SIGMA EVTX                      # what the README shows; needs jq
 python3 -B tests/trees.py bazel-bin/tests/tree/tree SIGMA/rules
 python3 -B tests/scalars.py /tmp bazel-bin/tests/tree/tree

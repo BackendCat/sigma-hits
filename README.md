@@ -47,12 +47,12 @@ For x86-64 Linux. In an empty folder, this gives the answer above:
 <!-- script -->
 ```bash
 mkdir Logs sigma &&
-  curl -fLO "https://github.com/BackendCat/sigma-hits/releases/download/v0.2.1/sigma-hits-0.2.1-linux-x86_64.tar.gz{,.sha256}" &&
-  curl -fLO "https://github.com/BackendCat/evtx/releases/download/v0.2.1/evtx-0.2.1-linux-x86_64.tar.gz{,.sha256}" &&
-  sha256sum -c *.sha256 && tar -xf evtx-0.2.1-linux-x86_64.tar.gz && tar -xf sigma-hits-0.2.1-linux-x86_64.tar.gz &&
+  curl -fLO "https://github.com/BackendCat/evtx/releases/download/v0.2.0/evtx-0.2.0-linux-x86_64.tar.gz{,.sha256}" &&
+  curl -fLO "https://github.com/BackendCat/sigma-hits/releases/download/v0.3.0/sigma-hits-0.3.0-linux-x86_64.tar.gz{,.sha256}" &&
+  sha256sum -c *.sha256 && tar -xf evtx-0.2.0-linux-x86_64.tar.gz && tar -xf sigma-hits-0.3.0-linux-x86_64.tar.gz &&
   curl -fLo Logs/Sysmon.evtx https://raw.githubusercontent.com/SigmaHQ/sigma/7e5653f48a85fd2e12f79f2ead7451776e49dce0/regression_data/rules/windows/process_creation/proc_creation_win_certutil_download/19b08b1c-861d-4e75-a1ef-ea0c1baf202b.evtx &&
   curl -fL https://github.com/SigmaHQ/sigma/archive/7e5653f48a85fd2e12f79f2ead7451776e49dce0.tar.gz | tar -xz --strip-components=1 -C sigma &&
-  PATH=$PWD/evtx-0.2.1-linux-x86_64:$PWD/sigma-hits-0.2.1-linux-x86_64:$PATH &&
+  PATH=$PWD/evtx-0.2.0-linux-x86_64:$PWD/sigma-hits-0.3.0-linux-x86_64:$PATH &&
   evtx --flat Logs 2> evtx.txt | sigma-hits --windows sigma/rules/windows
 ```
 <!-- status 1 -->
@@ -60,20 +60,34 @@ mkdir Logs sigma &&
 The status is 1 because 9 rules were refused. To install both programs:
 
 ```sh
-sudo install evtx-0.2.1-linux-x86_64/evtx sigma-hits-0.2.1-linux-x86_64/sigma-hits /usr/local/bin/
+sudo install evtx-0.2.0-linux-x86_64/evtx sigma-hits-0.3.0-linux-x86_64/sigma-hits /usr/local/bin/
 ```
 
-Check the build with `gh attestation verify sigma-hits-0.2.1-linux-x86_64.tar.gz --repo BackendCat/sigma-hits`.
+Check the build with `gh attestation verify sigma-hits-0.3.0-linux-x86_64.tar.gz --repo BackendCat/sigma-hits`.
 
 ## What the report tells you
 
 - **NO RECORD of their log** means the log is missing or empty. Many rules need [Sysmon](https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon) or PowerShell's script block log.
 - **COULD NOT HIT** means a required field was missing or empty. By default Windows omits `CommandLine` when logging processes.
-- **REFUSED** rules need another program. Of SigmaHQ's 2,879 Windows rules, 18 were refused, **two high and none critical**. Both high rules need the site's list of domain controllers.
+- **REFUSED** rules did not run. Find the file, line, column and reason below the counts. In a file with several rules, `#2` means the second one.
 - **NOT read** or **NOT whole** means a broken record or value.
 - **HIDDEN** means an event that the log's own list leaves out, perhaps since somebody removed it. evtx 0.1.0 calls it NOT whole.
 
 [`process_creation`](docs/meaning.md#which-records-a-rule-sees) covers Sysmon event 1 and Security event 4688.
+
+## Which rules load
+
+At [SigmaHQ 7e5653f](https://github.com/SigmaHQ/sigma/tree/7e5653f48a85fd2e12f79f2ead7451776e49dce0/rules/windows),
+`--windows` accepts **2,417 of 2,426** rules in `rules/windows`.
+Seven file access rules and one rename rule need tracing.
+If you have a Kernel-File trace with known operation IDs and the fields the rules use,
+[map those IDs](docs/meaning.md#file-access-and-rename) to load **2,425**.
+The last rule needs quotes around both `'00000429'` and `'00050429'`.
+A rule can load and still have no records to check.
+
+Across `rules`, `rules-emerging-threats` and `rules-threat-hunting`,
+2,861 of 2,879 Windows rules load by default and 2,876 with both operations.
+Two high rules need the site's list of domain controllers.
 
 ## Hits as data
 
@@ -102,8 +116,11 @@ evtx --flat Logs | sigma-hits --windows --json sigma/rules/windows 2> rules.json
 
 ## Compared to
 
-On 85,063 public attack events, 0.2.0 gave 9,342 hits, up from 5,603.
-Counting each rule, record number and second once, the new rules added 3,690 hits.
+On 85,063 public attack events, 0.3.0 and 0.2.0 gave the same 9,342 hits across those three folders.
+[Comparing just `rules/windows`](docs/meaning.md#raw-windows-rules) gave 8,375 hits.
+
+In the comparison below, the rules added in 0.2.0 gave 3,690 new hits over 0.1.0,
+counting each rule, record number and second once.
 One rule, Metasploit SMB Authentication, accounts for 3,562.
 
 - **[Hayabusa](https://github.com/Yamato-Security/hayabusa)** adds correlations, event descriptions and a timeline. With the converted rules that it ships, it found all but one of the 3,690.
@@ -127,9 +144,9 @@ Tests cover line recognition, routing, modifiers, files and reporting. All 444 s
 ## Limits
 
 - [Regular expressions](docs/meaning.md#regular-expressions) search by character. Word, digit and space tests use ASCII. No backreferences or lookaround. [Size limits](docs/reading.md#rules) apply after expanding counts.
-- No correlations, filters, placeholder expansion or message texts. Of the 18 refusals, 15 need tracing events, two need placeholder values and one needs quotes around a number.
-- On 694,067 healthy Windows Server events (0.8 GB JSON), about 31 seconds on one core and 22 MiB of memory. 0.1.0 took 26 seconds and 18 MiB.
-- Three high rules hit on that healthy server. The rules with regular expressions added 15 medium hits on the WSMan provider.
+- No correlations, filters, placeholder expansion or message texts. No trace capture or ETL decoding.
+- On 694,067 Windows Server events, 0.3.0 took 44.9 CPU seconds and 0.2.0 took 45.1 (medians of six paired runs on a shared Linux host). The reader reported damage on two parts of a split log. The program kept the warning.
+- Three high rules hit on the server baseline. The rules with regular expressions added 15 medium hits on the WSMan provider.
 
 ## Documentation
 

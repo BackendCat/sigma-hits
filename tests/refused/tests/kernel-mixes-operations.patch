@@ -1,0 +1,9 @@
+--- a/cli/src/windows.rt
++++ b/cli/src/windows.rt
+@@ -341,5 +341,5 @@
+     pub fn fit(&self, origin: &Origin) -> Fit {
+-        if !self.trace.is_empty() && self.trace != origin.trace {
++        if !self.trace.is_empty() && origin.trace.is_empty() {
+             return Fit::No;
+         }
+         if self.audit && origin.plain == "security" && origin.id == "4688" {

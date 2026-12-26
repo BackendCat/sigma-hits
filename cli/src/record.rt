@@ -64,7 +64,7 @@ pub fn judge(mut event: Json, book: &mut Book) -> Result<Seen, &'static str> {
     seen.number = text(&event, "EventRecordID");
     seen.partial = text(&event, PARTIAL) == "true";
     seen.hidden = text(&event, HIDDEN) == "true";
-    let origin = Origin::of(&event);
+    let origin = Origin::of(&event, &book.trace);
     windows::add_names(&mut event);
     let mut asked = false;
     for group in &mut book.groups {

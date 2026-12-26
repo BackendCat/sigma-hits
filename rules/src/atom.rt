@@ -25,7 +25,7 @@ pub fn resolve(node: &Node) -> Parsed<Atom<'_>> {
         return Ok(Atom::Number(text));
     }
     if ambiguous(&text.to_ascii_lowercase()) {
-        return Err(node.at.error(&format!("quote ambiguous scalar {text}")));
+        return Err(node.at.error(&format!("ambiguous scalar {text}. For text, write '{text}'")));
     }
     Ok(Atom::Text(text))
 }

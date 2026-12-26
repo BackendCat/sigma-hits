@@ -1,0 +1,11 @@
+--- a/projection/src/lib.rt
++++ b/projection/src/lib.rt
+@@ -255,7 +255,7 @@
+     }
+     match event.get("EventID") {
+         Some(Json::String(id)) => listed(id.as_str(), ids),
+-        Some(Json::Number(n)) => listed(n.as_str(), ids),
++        Some(Json::Number(_)) => false,
+         _ => false,
+     }
+ }

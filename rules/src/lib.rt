@@ -86,6 +86,12 @@ pub fn title(root: &Node) -> String {
     label(root, "title", Some("")).unwrap_or(String::new())
 }
 
+/// Where to point when a log cannot be routed.
+pub fn log_position(root: &Node, part: &str) -> At {
+    let Ok(log) = required(root, "logsource") else { return root.at; };
+    required(log, part).map_or(log.at, |node| node.at)
+}
+
 /// Reads all but the detection. A rule without an id gets `source`.
 pub fn head(root: &Node, source: &str) -> Parsed<Head> {
     let doc = root.map()?;
@@ -97,7 +103,9 @@ pub fn head(root: &Node, source: &str) -> Parsed<Head> {
             "author" | "references" | "date" | "modified" | "tags" | "fields" |
             "falsepositives" | "level" | "scope" | "taxonomy" | "logsource" |
             "detection" | "regression_tests_path" | "simulation" => {}
-            _ => return Err(entry.at.error(&format!("unsupported rule key {}", entry.key))),
+            "reference" => return Err(entry.at.error("unsupported rule key reference. Use references with a list of links")),
+            "condition" => return Err(entry.at.error("move condition under detection and align it with the selections")),
+            _ => return Err(entry.at.error(&format!("unsupported rule key {}. Check the spelling and indentation", entry.key))),
         }
     }
 
@@ -105,7 +113,7 @@ pub fn head(root: &Node, source: &str) -> Parsed<Head> {
     let id = label(root, "id", Some(source))?;
     let author = label(root, "author", Some(""))?;
     if label(root, "taxonomy", Some("sigma"))? != "sigma" {
-        return Err(root.at.error("unsupported taxonomy"));
+        return Err(required(root, "taxonomy")?.at.error("unsupported taxonomy. Use sigma field and log names"));
     }
     let named = required(root, "logsource")?;
     let mut log = Log { product: String::new(), category: String::new(), service: String::new() };
@@ -116,7 +124,7 @@ pub fn head(root: &Node, source: &str) -> Parsed<Head> {
             "product" => log.product = text,
             "service" => log.service = text,
             "definition" => {}
-            _ => return Err(entry.at.error(&format!("unknown logsource key {}", entry.key))),
+            _ => return Err(entry.at.error(&format!("unknown logsource key {}. Use product, category, service or definition", entry.key))),
         }
     }
     if log.category.is_empty() && log.product.is_empty() && log.service.is_empty() {
@@ -302,7 +310,7 @@ impl<'a> Scope<'a> {
         let all = mods.contains(&"all");
         let values = parts(&entry.value);
         if all && values.len() < 2 {
-            return Err(entry.at.error("all needs two values"));
+            return Err(entry.at.error("|all needs at least two values. For one value, remove |all"));
         }
         let slot = if name.is_empty() {
             self.keywords = true;
@@ -376,9 +384,9 @@ impl<'a> Scope<'a> {
                 }
                 "windash" | "cased" | "all" | "exists" => {}
                 "cidr" | "wide" | "utf16le" | "base64" | "base64offset" | "fieldref" => {}
-                "expand" => return Err(at.error(&format!("expand needs placeholder values on {name}"))),
+                "expand" => return Err(at.error(&format!("expand needs site values on {name}. Remove |expand and replace the placeholder with the actual values"))),
                 "re" | "i" | "m" | "s" => {}
-                _ => return Err(at.error(&format!("unsupported modifier {token} on {name}"))),
+                _ => return Err(at.error(&format!("unsupported modifier {token} on {name}. Check the spelling and use lower case"))),
             }
             mods.push(token);
         }
@@ -407,7 +415,7 @@ impl<'a> Scope<'a> {
 
         let all = mods.contains(&"all");
         if all && values.len() < 2 {
-            return Err(at.error("all needs two values"));
+            return Err(at.error("|all needs at least two values. For one value, remove |all"));
         }
         let left = position == "contains" || position == "endswith";
         let right = position == "contains" || position == "startswith";
@@ -429,7 +437,7 @@ impl<'a> Scope<'a> {
                 }
                 atom => {
                     if cased || windash || left || right {
-                        return Err(item.at.error("non-text operand for modifier"));
+                        return Err(item.at.error("non-text operand for modifier. Put text in single quotes"));
                     }
                     let slot = self.slot(name, false, false, false, false);
                     // Event logs hold numbers and booleans as text, and have no null: a field is there or not.
@@ -440,7 +448,7 @@ impl<'a> Scope<'a> {
                         Atom::Number(s) => (integer(s), spelled(slot, if s == "-0" { "0" } else { s })),
                         Atom::Null => {
                             if matches!(&node.kind, Kind::List(_)) {
-                                return Err(item.at.error("null in field list"));
+                                return Err(item.at.error("null in field list. Test null in a separate selection"));
                             }
                             (vec![0u32], Rule::Negate(Box::new(Rule::Test(Probe::Presence(slot)))))
                         }

@@ -233,3 +233,29 @@ impl Parts {
         self.valid && self.closed
     }
 }
+
+fn listed(id: &str, ids: &[String]) -> bool
+    ensures { result ≡ specs.listed id.now ids.now }
+{
+    for mapped in ids {
+        if same(id, mapped.as_str()) {
+            return true;
+        }
+    }
+    false
+}
+
+/// Check the original fields before Windows aliases are added.
+pub fn kernel_file(event: &Json, ids: &[String]) -> bool
+    ensures { result ≡ specs.kernel_file event.now ids.now }
+{
+    let Some(Json::String(provider)) = event.get("Provider_Name") else { return false; };
+    if !same(provider.as_str(), "Microsoft-Windows-Kernel-File") {
+        return false;
+    }
+    match event.get("EventID") {
+        Some(Json::String(id)) => listed(id.as_str(), ids),
+        Some(Json::Number(n)) => listed(n.as_str(), ids),
+        _ => false,
+    }
+}

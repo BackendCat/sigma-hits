@@ -348,6 +348,14 @@ fn rules_text(out: &mut String, book: &Book) {
     line(Fate::Refused, "REFUSED, which did not run", Some(reasons), "for other reasons");
     let what = if matches!(&book.mode, Mode::Windows) { "not for Windows" } else { "for other logs" };
     line(Fate::Other, what, Some(others), "others");
+    // The summary groups reasons and shortens them. Give each author a
+    // location as well, even when several documents share one file.
+    for rule in &book.rules {
+        if let State::Refused(problem) = &rule.state {
+            out.push_str(&format!("    {}:{}:{}: {}\n", shown(&rule.place, 4096),
+                problem.at.line, problem.at.column, shown(&problem.reason, 512)));
+        }
+    }
 }
 
 fn unasked_text(out: &mut String, totals: &Totals) {

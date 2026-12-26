@@ -49,7 +49,7 @@ literal also takes at most linear work in text length times expression size.
 | Promise | Held by | Where |
 |---|---|---|
 | A rule that is listed as COULD NOT HIT can't hit any record whose fields are missing or empty where they were so in all records of its log. | proof, and tests that the program notes these fields rightly | `could`: `sound`; `could_is_sound`; `could` |
-| Each rule of each file that was named gets exactly one fate, and one that is refused has its file, line and reason. | tests | `files`, `refused`, `reading` |
+| Each rule of each file that was named gets exactly one fate, and one that is refused has its file, line and reason. | tests | `files`, `refused`, `reading`, `authors` (terminal and JSON) |
 | A part of a rule that isn't understood leads to a refusal, never to a guess. | proof for keys that stand twice, else tests | [grammar/src/lib.rt](../grammar/src/lib.rt): `seen`; `refused`; [tests/damage.py](../tests/damage.py) |
 | A YAML file is read as PyYAML reads it, or refused. | tests: 3,807 public files, and 22,842 with damage. A tab behind the indentation is read here and refused there | [tests/trees.py](../tests/trees.py), [tests/damage.py](../tests/damage.py) |
 | The status is 0 only if some rule had a record to look at. | tests | `streams`, `case` |
@@ -60,6 +60,8 @@ literal also takes at most linear work in text length times expression size.
 
 | Promise | Held by | Where |
 |---|---|---|
+| Given a list of IDs, the Kernel-File test succeeds exactly when `Provider_Name` is the exact provider string and the string or number in `EventID` spells a listed ID. | proof on the given JSON object and list | [projection/src/lib.rt](../projection/src/lib.rt) `kernel_file`, [specification](../projection/specs/Lib.antt) |
+| The CLI uses disjoint access and rename lists, selects on the original fields and keeps any service constraint. | tests | `kernel_file` in [tests/program.py](../tests/program.py) |
 | A record in which a name stands twice is refused. | proof | [strict/src/lib.rt](../strict/src/lib.rt): `strict` |
 | A record is read exactly if it is one flat object by the rules of JSON, and with the same values as Python reads. | proof that it is what our written-down JSON says, tests against Python with 40,000 damaged lines | `strict`; [tests/damage.py](../tests/damage.py) |
 | Each record increments the current count or marks overflow. Each end checks the count and resets it. A later good count cannot undo a failed check. | proof for the counter, given the calls for records and ends | [projection/src/lib.rt](../projection/src/lib.rt) `Parts` |
@@ -124,6 +126,7 @@ following work estimates come from reading the implementation.
 - **The program in front.** `--windows` relies on `evtx --flat` to reserve `__end`, count the events it wrote and report damage.
   [The end check](json.md#windows-input) cannot detect a whole missing run, edited output with the right count, or events the reader silently missed.
   Other modes have no end check.
+- **The trace schema.** Only the caller can tell which IDs mean which operation and whether the fields have the right names.
 - **The table of logs**, which is Sigma's own. If a new version of Windows or Sysmon changes a number, rules go to the wrong events.
 - **coilson**, the reader of JSON, whose copy is in [third_party/coilson](../third_party/coilson) with its proofs.
 

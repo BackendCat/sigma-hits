@@ -26,9 +26,39 @@ The `logsource` of a rule decides. The tables of the
   4688 has no `OriginalFileName`, `Hashes`, `ParentCommandLine` or `CurrentDirectory`. It has `CommandLine` only if a policy turned that on.
 - Other events of the Security log that Sysmon also has, such as 4657 for the registry and 5156 for connections, aren't used for categories.
 - A rule for Windows without `service` and `category` sees all events. A rule without `product` runs if its `service` or `category` is one of Windows.
-- `file_access` and `file_rename` come from tracing, and no event log has them. Such rules are refused.
+- `file_access` and `file_rename` require [trace operation IDs](#file-access-and-rename).
 
 With `--log`, a rule runs if everything in its `logsource` is so in what you gave. With `--any-log`, all run on everything.
+
+### File access and rename
+
+The taxonomy gives the same ETW provider for both operations. It gives no
+event IDs. Both categories stay refused until you identify their events.
+Use the mapping only if the IDs have one meaning across your input.
+This program cannot capture a trace, decode ETL or supply missing fields.
+
+For example, suppose a test trace uses **made-up** IDs 60100 for access
+and 60101 for rename. With events in [Windows input format](json.md#windows-input),
+including the end line, the call is
+
+```sh
+sigma-hits --windows --kernel-file 60100=file_access --kernel-file 60101=file_rename sigma/rules/windows < trace.jsonl
+```
+
+- Replace both numbers with IDs from your trace schema. Repeat the option
+  for each ID. Each must occur once, in decimal from 0 through 65535,
+  without a sign or extra zeros. An operation left out stays refused.
+- Before adding field names, the program looks for `Provider_Name` exactly
+  equal to `Microsoft-Windows-Kernel-File` and the mapped `EventID` as an
+  integer or the same digits in a string. A rule's `service` still restricts
+  the channel. Other providers in the stream keep their usual routing.
+- Check the fields in each rule, including exclusions. An access rule
+  can need `FileName`, `Image` and `ParentImage`. A rename rule can need
+  `SourceFilename` and `TargetFilename`. Missing fields can disable a
+  filter under `not`. Check the report for missing fields.
+- For flat records you already separated by operation,
+  `--log product=windows,category=file_access` runs each applicable rule on
+  every input record. This mode trusts your classification and expects no end line.
 
 ## Names of fields
 
@@ -164,6 +194,25 @@ true on any such record, whatever stands in the other fields. That is [proved](g
 may still be unable to hit, for example since a program version has other values.
 
 ## Where other programs answer otherwise
+
+### Raw Windows rules
+
+We ran Hayabusa 4.6.0 on the original `rules/windows` files at `7e5653f`
+with all channels and IDs enabled. A pair here uses the file, record
+number, UTC second and rule ID. The two attack collections below gave
+7,491 pairs in common, 884 only here and 2,085 only in Hayabusa.
+This comparison uses different settings from Hayabusa's shipped rules.
+
+- 1,951 pairs in Hayabusa were outside the rule's channel, event ID or
+  registry operation. Here a category or service limits which events a rule sees.
+- Adding the process names and other aliases above in JSON replay restored
+  792 Security 4688 pairs in Hayabusa. Adding `NewValue` restored three more.
+- In 89 cases the rule for the cleared log changed. We route on System
+  and match the rule's `Channel` against the name of the log that was cleared.
+- The remaining 45 hits in Hayabusa had a space after `NtLmSsp`.
+  We keep trailing spaces. List both spellings to match both.
+
+### Rules added in 0.2.0
 
 Compared on 85,063 events of [EVTX-ATTACK-SAMPLES](https://github.com/sbousseaden/EVTX-ATTACK-SAMPLES) and
 [hayabusa-sample-evtx](https://github.com/Yamato-Security/hayabusa-sample-evtx), with SigmaHQ's rules at `7e5653f`, using the key from

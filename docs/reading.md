@@ -4,6 +4,9 @@ In a folder, every file that ends in `.yml` or `.yaml` is read, also in folders 
 name and not followed, so that a folder of rules can't lead anywhere else. A file named in the call is read whatever its name is.
 
 A file may hold several rules, with `---` between them. If one is broken, the others still run.
+For each refusal the terminal report gives a location such as `demo.yml#2:17:16`.
+This means the second rule, line 17 of the file, column 16. The report shortens
+paths over 4096 characters and reasons over 512. Use `--json` for the full text.
 
 ## YAML
 

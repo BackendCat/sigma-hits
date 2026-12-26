@@ -1,0 +1,11 @@
+--- a/projection/src/lib.rt
++++ b/projection/src/lib.rt
+@@ -238,7 +238,7 @@
+     ensures { result ≡ specs.listed id.now ids.now }
+ {
+     for mapped in ids {
+-        if same(id, mapped.as_str()) {
++        if !same(id, mapped.as_str()) {
+             return true;
+         }
+     }

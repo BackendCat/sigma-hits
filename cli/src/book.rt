@@ -65,6 +65,7 @@ pub struct Group {
 
 pub struct Book {
     pub mode: Mode,
+    pub trace: windows::Trace,
     pub rules: Vec<Rule>,
     pub groups: Vec<Group>,
     /// How many files in the folders are hidden, or don't end in .yml or .yaml.
@@ -121,8 +122,8 @@ fn suits(rule: &Log, given: &Log) -> bool {
 }
 
 impl Book {
-    pub fn new(mode: Mode) -> Self {
-        Book { mode, rules: Vec::new(), groups: Vec::new(), left_out: 0 }
+    pub fn new(mode: Mode, trace: windows::Trace) -> Self {
+        Book { mode, trace, rules: Vec::new(), groups: Vec::new(), left_out: 0 }
     }
 
     pub fn load(&mut self, path: &str, depth: usize) {
@@ -261,8 +262,9 @@ impl Book {
                 self.rules.push(rule);
                 return;
             }
-            Choice::Refused(reason) => {
-                self.refuse(rule, root.at.error(&reason));
+            Choice::Refused(part, reason) => {
+                let at = rules::log_position(&root, part);
+                self.refuse(rule, at.error(&reason));
                 return;
             }
         };
@@ -282,7 +284,7 @@ impl Book {
 
     fn choice(&self, log: &Log) -> Choice {
         match &self.mode {
-            Mode::Windows => windows::events(log),
+            Mode::Windows => windows::events(log, &self.trace),
             Mode::Named(given) => if suits(log, given) { Choice::These(None) } else { Choice::Other },
             Mode::Any => Choice::These(None),
         }

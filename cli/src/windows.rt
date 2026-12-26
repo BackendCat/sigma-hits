@@ -53,7 +53,7 @@ const CATEGORIES: [Category; 35] = [
     Category { name: "file_block_shredding", ids: &["28"], channels: &[SYSMON] },
     Category { name: "file_executable_detected", ids: &["29"], channels: &[SYSMON] },
     Category { name: "sysmon_error", ids: &["255"], channels: &[SYSMON] },
-    // These two come from tracing (ETW), and no event log has them.
+    // The taxonomy gives only an ETW provider. Trace supplies its operation IDs.
     Category { name: "file_access", ids: &[], channels: &[] },
     Category { name: "file_rename", ids: &[], channels: &[] },
     Category { name: "ps_classic_start", ids: &["400"], channels: &[CLASSIC] },
@@ -161,6 +161,47 @@ const SERVICES: [Service; 49] = [
     Service { name: "smbserver-connectivity", channels: &["Microsoft-Windows-SMBServer/Connectivity"] },
 ];
 
+/// No default IDs. A provider by itself cannot distinguish access from rename.
+pub struct Trace {
+    access: Vec<String>,
+    rename: Vec<String>,
+}
+
+impl Trace {
+    pub fn new() -> Self {
+        Trace { access: Vec::new(), rename: Vec::new() }
+    }
+
+    pub fn empty(&self) -> bool {
+        self.access.is_empty() && self.rename.is_empty()
+    }
+
+    pub fn assign(&mut self, pair: &str) -> bool {
+        let Some((id, category)) = pair.split_once('=') else { return false; };
+        let Ok(n) = id.parse::<u16>() else { return false; };
+        let canonical = n.to_string();
+        if canonical != id || self.access.contains(&canonical) || self.rename.contains(&canonical) {
+            return false;
+        }
+        match category {
+            "file_access" => self.access.push(canonical),
+            "file_rename" => self.rename.push(canonical),
+            _ => return false,
+        }
+        true
+    }
+
+    fn category(&self, event: &Json) -> &'static str {
+        if !self.access.is_empty() && projection::kernel_file(event, &self.access) {
+            "file_access"
+        } else if !self.rename.is_empty() && projection::kernel_file(event, &self.rename) {
+            "file_rename"
+        } else {
+            ""
+        }
+    }
+}
+
 /// The events of a rule's log: those of one of these channels, if the list isn't empty, with one of these IDs, likewise.
 pub struct Events {
     /// The first channel as Windows writes it, for people.
@@ -171,6 +212,7 @@ pub struct Events {
     event_type: &'static str,
     /// Whether event 4688 of the Security log belongs here too.
     audit: bool,
+    trace: &'static str,
 }
 
 pub enum Choice {
@@ -178,19 +220,19 @@ pub enum Choice {
     These(Option<Events>),
     /// Not for Windows.
     Other,
-    Refused(String),
+    Refused(&'static str, String),
 }
 
 /// What of a record a rule sees.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Fit { No, AsItIs, AsProcess }
 
-pub fn events(log: &Log) -> Choice {
+pub fn events(log: &Log, trace: &Trace) -> Choice {
     let named = lowered(&log.product) == "windows";
     if !named && !log.product.is_empty() {
         return Choice::Other;
     }
-    let mut events = Events { shown: "", channels: Vec::new(), ids: &[], event_type: "", audit: false };
+    let mut events = Events { shown: "", channels: Vec::new(), ids: &[], event_type: "", audit: false, trace: "" };
     if !log.service.is_empty() {
         let name = lowered(&log.service);
         let Some(service) = SERVICES.iter().find(|service| service.name == name) else {
@@ -207,7 +249,21 @@ pub fn events(log: &Log) -> Choice {
             return unknown(named, "category", &log.category);
         };
         if category.channels.is_empty() {
-            return Choice::Refused(format!("{name} events come from tracing (ETW), and no event log has them"));
+            let mapped = match category.name {
+                "file_access" => !trace.access.is_empty(),
+                "file_rename" => !trace.rename.is_empty(),
+                _ => false,
+            };
+            if !mapped {
+                return Choice::Refused("category", format!(
+                    "{name} needs tracing (ETW). Supply --kernel-file ID={name} for your Microsoft-Windows-Kernel-File events"
+                ));
+            }
+            events.trace = category.name;
+            if events.channels.is_empty() {
+                events.shown = "Microsoft-Windows-Kernel-File";
+            }
+            return Choice::These(Some(events));
         }
         let mut channels = Vec::new();
         for channel in category.channels {
@@ -219,7 +275,7 @@ pub fn events(log: &Log) -> Choice {
         events.audit = name == "process_creation" &&
             (log.service.is_empty() || events.channels.contains(&String::from("security")));
         if channels.is_empty() && !events.audit {
-            return Choice::Refused(format!("service {} has no {name} events", log.service));
+            return Choice::Refused("category", format!("service {} has no {name} events. Check service and category together", log.service));
         }
         events.shown = category.channels[0];
         events.channels = channels;
@@ -233,8 +289,8 @@ pub fn events(log: &Log) -> Choice {
     Choice::These(Some(events))
 }
 
-fn unknown(named: bool, part: &str, name: &str) -> Choice {
-    if named { Choice::Refused(format!("no Windows log is known for {part} {name}")) } else { Choice::Other }
+fn unknown(named: bool, part: &'static str, name: &str) -> Choice {
+    if named { Choice::Refused(part, format!("unknown Windows {part} {name}. Check the Sigma taxonomy or use --log with a named log")) } else { Choice::Other }
 }
 
 /// Names of channels and fields differ in case and in spaces between Windows and the rules.
@@ -248,12 +304,13 @@ pub struct Origin {
     plain: String,
     id: String,
     event_type: String,
+    trace: &'static str,
 }
 
 impl Origin {
-    pub fn of(event: &Json) -> Origin {
+    pub fn of(event: &Json, trace: &Trace) -> Origin {
         let channel = text(event, "Channel");
-        Origin { plain: plain(&channel), channel, id: text(event, "EventID"), event_type: text(event, "EventType") }
+        Origin { trace: trace.category(event), plain: plain(&channel), channel, id: text(event, "EventID"), event_type: text(event, "EventType") }
     }
 }
 
@@ -282,6 +339,9 @@ impl Events {
     }
 
     pub fn fit(&self, origin: &Origin) -> Fit {
+        if !self.trace.is_empty() && self.trace != origin.trace {
+            return Fit::No;
+        }
         if self.audit && origin.plain == "security" && origin.id == "4688" {
             return Fit::AsProcess;
         }
@@ -324,6 +384,10 @@ pub fn add_names(event: &mut Json) {
             if let Some((_, tail)) = rest.split_once('.') {
                 inner = tail;
             }
+        }
+        // Most names already stand as the rules spell them. Avoid copying those.
+        if inner.len() == name.len() && !inner.contains(' ') {
+            continue;
         }
         let new = inner.replace(" ", "");
         if new != *name && !has(fields, &new) && !has(&more, &new) {

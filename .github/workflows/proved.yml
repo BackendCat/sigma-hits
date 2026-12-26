@@ -107,6 +107,7 @@ jobs:
           python -B tests/taxonomy.py "$RUNNER_TEMP/taxonomy.md"
           mkdir "$RUNNER_TEMP/sigma"
           curl -fsSL https://github.com/SigmaHQ/sigma/archive/7e5653f.tar.gz | tar -xz --strip-components=1 -C "$RUNNER_TEMP/sigma"
+          SIGMA_HITS="$PWD/bazel-bin/cli/sigma_hits" python -B tests/trace.py "$RUNNER_TEMP/sigma"
           python -B tests/trees.py bazel-bin/tests/tree/tree "$RUNNER_TEMP"/sigma/rules*
           python -B tests/damage.py bazel-bin/tests/tree/tree bazel-bin/cli/sigma_hits "$RUNNER_TEMP"/sigma/rules*
 

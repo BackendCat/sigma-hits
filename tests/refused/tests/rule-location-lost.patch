@@ -1,0 +1,11 @@
+--- a/cli/src/report.rt
++++ b/cli/src/report.rt
+@@ -353,7 +353,7 @@
+     for rule in &book.rules {
+         if let State::Refused(problem) = &rule.state {
+             out.push_str(&format!("    {}:{}:{}: {}\n", shown(&rule.place, 4096),
+-                problem.at.line, problem.at.column, shown(&problem.reason, 512)));
++                1, problem.at.column, shown(&problem.reason, 512)));
+         }
+     }
+ }

@@ -1,0 +1,11 @@
+--- a/cli/src/windows.rt
++++ b/cli/src/windows.rt
+@@ -180,7 +180,7 @@
+         let Some((id, category)) = pair.split_once('=') else { return false; };
+         let Ok(n) = id.parse::<u16>() else { return false; };
+         let canonical = n.to_string();
+-        if canonical != id || self.access.contains(&canonical) || self.rename.contains(&canonical) {
++        if canonical != id || self.rename.contains(&canonical) {
+             return false;
+         }
+         match category {

@@ -55,6 +55,11 @@ Use `set -o pipefail` in Bash to catch errors in other stages of a pipeline.
 | `other_log` | It isn't for this kind of log | |
 | `refused` | It has something that this program doesn't do, or it is broken | `line`, `column`, `reason` |
 
+For a refused rule, `line` counts from the beginning of the file, even
+in the second document. Use `source`, `line`, `column` and `reason` together.
+An unmapped [trace category](meaning.md#file-access-and-rename) is refused.
+A mapped category with no events for it has fate `no_record`.
+
 A field in `missing` with fate `ran` can mean that a filter of the rule does nothing.
 
 ## Everything else

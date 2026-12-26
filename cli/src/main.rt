@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use std::{env, io};
 use text::{quote, shown};
 
-const VERSION: &str = "0.2.1";
+const VERSION: &str = "0.3.0";
 
 /// For one rule file, and for one line of records.
 const LIMIT: usize = 4 * 1024 * 1024;
@@ -37,6 +37,9 @@ without objects or arrays inside.
 
   --windows   Each rule sees the events of its log. Each evtx --flat run must end with its count and status.
               You can join whole runs. A missing end, wrong count or evtx error adds 2 to the status.
+  --kernel-file ID=CATEGORY
+              With --windows, assign an EventID of Microsoft-Windows-Kernel-File to file_access or file_rename.
+              Repeat for each ID your trace uses. Supply the fields named by the rules. No IDs are assumed.
   --log       The records are from this log, such as product=linux,service=auditd. Only rules for it run.
               PART is product, category or service.
   --any-log   Every rule runs on every record, whatever log it is meant for.
@@ -78,6 +81,7 @@ fn main() -> u8 {
         return wrong("an argument is not UTF-8");
     };
     let mut mode = None;
+    let mut trace = windows::Trace::new();
     let mut json = false;
     let mut paths = Vec::new();
     let mut options = true;
@@ -104,6 +108,12 @@ fn main() -> u8 {
                 write(1, format!("sigma-hits {VERSION}\n").as_bytes());
                 return 0;
             }
+            "--kernel-file" => {
+                if !args.next().is_some_and(|pair| trace.assign(&pair)) {
+                    return wrong("--kernel-file needs a distinct decimal ID (0 to 65535) followed by =file_access or =file_rename");
+                }
+                continue;
+            }
             "--windows" => Mode::Windows,
             "--any-log" => Mode::Any,
             "--log" => {
@@ -127,7 +137,10 @@ fn main() -> u8 {
     }
 
     let runs = if matches!(&mode, Mode::Windows) { Some(evtx::Runs::new()) } else { None };
-    let mut book = Book::new(mode);
+    if runs.is_none() && !trace.empty() {
+        return wrong("--kernel-file needs --windows");
+    }
+    let mut book = Book::new(mode, trace);
     for path in paths {
         book.load(&path, 0);
     }

@@ -18,7 +18,7 @@ pub fn parse(node: &Node, entries: &[Entry], scope: &mut Scope<'_>) -> Parsed<Ru
         let mut parser = Parser { at: clause.at, rest: nonempty(clause)?, entries };
         alternatives.push(parser.expression(scope, false, 0)?);
         if !parser.rest.trim().is_empty() {
-            return Err(clause.at.error("trailing condition token"));
+            return Err(clause.at.error("extra text in condition. Use 'and' or 'or' between selections"));
         }
     }
     combine(alternatives, false, node.at)
@@ -97,7 +97,7 @@ impl<'a> Parser<'a> {
                 }
                 let pattern = self.token()?;
                 if pattern != "them" && !pattern.contains('*') {
-                    return Err(self.at.error("expected name pattern"));
+                    return Err(self.at.error(&format!("expected a name pattern. Use {pattern} alone for one selection, or {pattern}* for a prefix")));
                 }
                 let mut terms = Vec::new();
                 for entry in self.entries {
@@ -107,6 +107,9 @@ impl<'a> Parser<'a> {
                         terms.push(scope.selection(&entry.value)?);
                     }
                 }
+                if terms.is_empty() {
+                    return Err(self.at.error(&format!("no selection matches {pattern}. Check the prefix and names under detection")));
+                }
                 combine(terms, word == "all", self.at)
             }
             _ => {
@@ -115,7 +118,7 @@ impl<'a> Parser<'a> {
                         return scope.selection(child);
                     }
                 }
-                Err(self.at.error(&format!("unknown selection {word}")))
+                Err(self.at.error(&format!("unknown selection {word}. Check the spelling and case against the names under detection")))
             }
         }
     }

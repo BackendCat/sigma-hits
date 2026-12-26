@@ -75,3 +75,23 @@ project (Object ms) views keywords =
     (Row (columns (Object ms) views) (cond keywords (words ms) []))
     BadNumber
 project _ _ _ = BadShape
+
+-- An ID alone does not identify an operation. Both categories use
+-- Microsoft-Windows-Kernel-File, each with the IDs the caller supplied.
+abbrev pub listed : List ℕ → List (List ℕ) → Bool
+listed id [] = false
+listed id (x ∷ xs) = same id x || listed id xs
+
+abbrev pub selected : Option Json → List (List ℕ) → Bool
+selected (some (String s)) ids = listed s ids
+selected (some (Number n)) ids = listed n.text ids
+selected _ ids = false
+
+abbrev pub kernel : Option Json → Bool
+kernel (some (String s)) = same s (77 ∷ 105 ∷ 99 ∷ 114 ∷ 111 ∷ 115 ∷ 111 ∷ 102 ∷ 116 ∷ 45 ∷ 87 ∷ 105 ∷ 110 ∷ 100 ∷ 111 ∷ 119 ∷ 115 ∷ 45 ∷ 75 ∷ 101 ∷ 114 ∷ 110 ∷ 101 ∷ 108 ∷ 45 ∷ 70 ∷ 105 ∷ 108 ∷ 101 ∷ [])
+kernel _ = false
+
+abbrev pub kernel_file : Json → List (List ℕ) → Bool
+kernel_file j ids =
+    kernel (member_of (80 ∷ 114 ∷ 111 ∷ 118 ∷ 105 ∷ 100 ∷ 101 ∷ 114 ∷ 95 ∷ 78 ∷ 97 ∷ 109 ∷ 101 ∷ []) j) &&
+    selected (member_of (69 ∷ 118 ∷ 101 ∷ 110 ∷ 116 ∷ 73 ∷ 68 ∷ []) j) ids
