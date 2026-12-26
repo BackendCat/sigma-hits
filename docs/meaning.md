@@ -28,7 +28,7 @@ The `logsource` of a rule decides. The tables of the
 - A rule for Windows without `service` and `category` sees all events. A rule without `product` runs if its `service` or `category` is one of Windows.
 - `file_access` and `file_rename` require [trace operation IDs](#file-access-and-rename).
 
-With `--log`, a rule runs if everything in its `logsource` is so in what you gave. With `--any-log`, all run on everything.
+`--log` matches product, category and service if given, ignoring ASCII case. It skips `definition`. `--any-log` runs all rules.
 
 ### File access and rename
 
