@@ -18,7 +18,8 @@ channel filtering or type conversion happens during matching.
 4. A field list needs any item. With all, require every item on the same
    field. A map needs every entry. A list of maps needs any map. A keyword
    list needs any pattern anywhere in any single text value. Never join
-   values or search field names.
+   values or search field names. Exclude the EVTX provenance fields
+   __file, __offset, __id and __written from keyword search.
 5. Evaluate the named selections. In a condition, parentheses group,
    1 of takes any matching name, all of takes every matching name. Match
    the full identifier with case preserved and star as the wildcard.
