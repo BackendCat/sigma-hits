@@ -40,12 +40,24 @@ pub struct Body {
     pub keywords: bool,
 }
 
+/// A file may contain several documents. Share each successful
+/// compilation through validation and planning, then drop the cache.
+pub struct Expressions {
+    compiled: HashMap<String, regex::Program>,
+}
+
+impl Expressions {
+    pub fn new() -> Self {
+        Self { compiled: HashMap::new() }
+    }
+}
+
 struct Scope<'a> {
     views: &'a mut Vec<View>,
     slots: Vec<usize>,
     keywords: bool,
     budget: usize,
-    expressions: HashMap<String, regex::Program>,
+    expressions: &'a mut HashMap<String, regex::Program>,
 }
 
 impl Level {
@@ -114,12 +126,12 @@ pub fn head(root: &Node, source: &str) -> Parsed<Head> {
 }
 
 /// Compiles the detection. The fields that it looks at are added to `views`, unless it is refused.
-pub fn body(root: &Node, views: &mut Vec<View>) -> Parsed<Body> {
+pub fn body(root: &Node, views: &mut Vec<View>, expressions: &mut Expressions) -> Parsed<Body> {
     let detection = required(root, "detection")?;
     let entries = detection.map()?;
     let conditions = required(detection, "condition")?;
     let mut scratch = Vec::new();
-    let mut validate = scope(&mut scratch);
+    let mut validate = scope(&mut scratch, expressions);
     for entry in entries {
         if entry.key != "condition" {
             condition::name(entry)?;
@@ -128,8 +140,7 @@ pub fn body(root: &Node, views: &mut Vec<View>) -> Parsed<Body> {
     }
 
     let before = views.len();
-    let mut active = scope(views);
-    active.expressions = validate.expressions;
+    let mut active = scope(views, expressions);
     match condition::parse(conditions, entries, &mut active) {
         Ok(tree) => Ok(Body {
             plan: sigma::compile(tree, false),
@@ -142,8 +153,8 @@ pub fn body(root: &Node, views: &mut Vec<View>) -> Parsed<Body> {
     }
 }
 
-fn scope(views: &mut Vec<View>) -> Scope<'_> {
-    Scope { views, slots: Vec::new(), keywords: false, budget: 4194304, expressions: HashMap::new() }
+fn scope<'a>(views: &'a mut Vec<View>, expressions: &'a mut Expressions) -> Scope<'a> {
+    Scope { views, slots: Vec::new(), keywords: false, budget: 4194304, expressions: &mut expressions.compiled }
 }
 
 fn lookup<'a>(entries: &'a [Entry], key: &str) -> Option<&'a Node> {

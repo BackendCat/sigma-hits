@@ -202,6 +202,11 @@ def expressions():
     def matches(name, pattern, texts, wanted, flags=""):
         check(name, f"F|re{flags}: '{pattern}'", [{"F": text} for text in texts], wanted)
 
+    source = "---\n".join(field(f"F|re{flags}: 'x'", title=title) for flags, title in
+                           [("|i", "first"), ("", "second"), ("|i", "third")])
+    _, hits, _, _ = run(source, b'{"F":"X"}\n')
+    equal("flags across documents", sorted(h["title"] for h in hits), ["first", "third"])
+
     matches("search", "ab", ["xaby", "AB", "a"], [1])
     matches("scalar", "^.$", ["", "xy", "\U0001f63a", "e\u0301", "\n", "\r"], [3, 6])
     matches("end", "x$", ["x", "x\n", "x\r\n"], [1])

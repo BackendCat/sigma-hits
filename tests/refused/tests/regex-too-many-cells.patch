@@ -1,11 +1,7 @@
 --- a/rules/src/regex.rt
 +++ b/rules/src/regex.rt
-@@ -9,7 +9,7 @@
- 
- type Read<T> = Result<T, &'static str>;
+@@ -11,3 +11,3 @@
  type Range = (u32, u32);
 -const LIMIT: usize = 8192;
 +const LIMIT: usize = 8191;
  const LARGE: &str = "regular expression exceeds 8192 expanded cells";
- 
- enum Expr {

@@ -185,6 +185,7 @@ impl Book {
             cr = b == 13;
         }
 
+        let mut expressions = rules::Expressions::new();
         let mut start = 0;
         let mut line = 1;
         let mut number = 1;
@@ -193,7 +194,7 @@ impl Book {
         let mut body = false;
         for raw in content.split(|&b| b == 10) {
             if raw.starts_with(b"---") && (raw.len() == 3 || matches!(raw[3], 9 | 32)) && body {
-                self.document(&format!("{path}#{number}"), &content[start..offset], line);
+                self.document(&format!("{path}#{number}"), &content[start..offset], line, &mut expressions);
                 start = offset;
                 line = current;
                 number += 1;
@@ -211,10 +212,10 @@ impl Book {
             current += 1;
         }
         let place = if number == 1 { String::from(path) } else { format!("{path}#{number}") };
-        self.document(&place, &content[start..], line);
+        self.document(&place, &content[start..], line, &mut expressions);
     }
 
-    fn document(&mut self, place: &str, bytes: &[u8], line: usize) {
+    fn document(&mut self, place: &str, bytes: &[u8], line: usize, expressions: &mut rules::Expressions) {
         let mut rule = Rule::new(place);
         let text = match std::str::from_utf8(bytes) {
             Ok(s) => s,
@@ -263,7 +264,7 @@ impl Book {
                 return;
             }
         };
-        match rules::body(&root, &mut self.groups[group].views) {
+        match rules::body(&root, &mut self.groups[group].views, expressions) {
             Err(problem) => self.refuse(rule, problem),
             Ok(body) => {
                 let taken = &mut self.groups[group];

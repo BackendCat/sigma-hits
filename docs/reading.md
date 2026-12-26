@@ -31,4 +31,4 @@ Rules are read as a part of [YAML 1.2](https://yaml.org/spec/1.2.2/), and what i
   range after folding, and per part built while joining the copies.
   Each use in a rule costs 32 units per cell against the 4,194,304 unit
   rule budget, in addition to the source charge. Repeated uses share
-  parsing within a rule document.
+  one compilation per file for the same expression and flags.
