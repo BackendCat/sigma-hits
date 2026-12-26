@@ -24,7 +24,7 @@ Rules are read as a part of [YAML 1.2](https://yaml.org/spec/1.2.2/), and what i
 
 - Supply `title`, `logsource` and `detection` with `condition`. For `other_log`, check detections separately with `--any-log` and a sample record.
 - Correlations, filters, unknown top-level keys and unknown modifiers are refused.
-- Names of selections have letters, digits and `_`.
+- Selection names match `[A-Za-z_][A-Za-z_0-9]*`. Reserve and, or, not, of, all, them, condition and timeframe.
 - A selection that the condition doesn't use has to be right too.
 - At most 64 brackets inside each other in a condition.
 - A [regular expression](meaning.md#regular-expressions) can have 4,096 UTF-8 bytes,
