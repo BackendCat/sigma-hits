@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+- Search fields and keywords with [regular expressions](docs/meaning.md#regular-expressions), including lists, `all` and negation.
+- Read an omitted value in a YAML block map as `null`. Quoted empty text stays distinct.
+- Run 2,861 of SigmaHQ's 2,879 Windows rules at `7e5653f`. All 444 scored logs give the expected counts.
+
 ## 0.1.0 - 2026-12-26
 
 The first version. [docs/guarantees.md](docs/guarantees.md) lists what it promises, and what holds each promise.

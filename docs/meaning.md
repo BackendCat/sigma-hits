@@ -63,6 +63,7 @@ looked for inside each text of the record, but not in names of fields, nor in `_
 | `cidr` | An address in this block, IPv4 or IPv6. A field that is no address fails |
 | `fieldref`, `fieldref\|contains` | Compares two fields of the record |
 | `base64\|contains`, `base64offset\|contains`, with `wide` or `utf16le` before them | Looks for the encoded text |
+| `re` with `i`, `m`, `s` or `all` | [Search for a regular expression](#regular-expressions) |
 
 All others are refused, as are these in other combinations.
 
@@ -70,6 +71,85 @@ In a condition, `not` binds before `and`, and `and` before `or`. `1 of them` and
 A pattern without any selection is an error. A list of conditions means any of them.
 
 One rule gives at most one hit on one record.
+
+## Regular expressions
+
+`CommandLine|re: 'cat'` finds `cat` in `bobcat`, and misses `Cat`. Use
+`CommandLine|re|i: '^cat$'` for the whole value without regard to case.
+A key of `'|re'` searches each text value separately. It cannot cross from
+one field to another. With `all` each pattern needs a match. They can be
+in different fields for a keyword search. A missing field fails, even
+for an expression that accepts empty text. A bad pattern refuses the
+whole rule, including under `not` and in unused selections.
+
+The unit is one Unicode scalar. A letter and a combining mark take two
+places. There is no normalization. The positions are the gaps before,
+between and after the characters. A hit needs some start and end, which
+may be the same gap.
+
+- A literal or class consumes one matching character. `.` skips only LF.
+  With `s` it takes LF too. CR is an ordinary character.
+- `^` and `$` take no space. They require the start and end of the value.
+  Even a final LF counts. With `m`, `^` also holds just after each LF
+  and `$` just before it. To allow CRLF use `\r?$` with `m`.
+- `\w` means ASCII letters, digits and underscore. `\d` means `[0-9]`.
+  `\s` means space and codes 9 through 13. Capitals invert these tests.
+  `\b` needs a word character on exactly one side, `\B` the opposite.
+  Outside the text counts as nonword. A word test stays ASCII with `i`.
+- `i` compares single characters by the Unicode 16 case folds in
+  [the table](../rules/src/fold.rt). Apply it to literals and ranges
+  before negating a class. The Kelvin sign matches `k`. The two forms
+  of sharp s agree with each other, but neither matches two letters `ss`.
+- Juxtaposition requires adjacent matches, `|` either arm. Groups `(...)`
+  and `(?:...)` have the same effect. `*` allows any finite number of
+  adjacent copies, `+` at least one and `?` at most one. `{n}`, `{n,}` and
+  `{n,m}` count copies. A lazy suffix `?` changes no yes or no answer.
+
+Use single quotes in YAML to pass backslashes through. Leading `(?ims)`
+flags or a subset work too. Escapes include punctuation, `\n`, `\r`
+and `\t`. A closing square bracket outside a class is literal. There
+are no backreferences, lookarounds, class operations, property escapes
+or scoped flags. Unsupported syntax and [limits](reading.md#rules)
+give a reason at the rule.
+
+### What other engines mean
+
+[Sigma](https://sigmahq.io/sigma-specification/specification/sigma-appendix-modifiers.html)
+and [pySigma](https://sigmahq-pysigma.readthedocs.io/en/stable/reference/modifiers.html)
+give `re` a case-sensitive default and describe `i`, `m` and `s`.
+[Backends](https://sigmahq-pysigma.readthedocs.io/en/latest/reference/backends.html)
+supply their own expressions and flags. This leaves no common Unicode table.
+
+- [Kusto](https://learn.microsoft.com/en-us/kusto/query/regex) uses Unicode
+  word, boundary, digit and space tests by default.
+- [Splunk regex](https://help.splunk.com/en/splunk-enterprise/search/spl-search-reference/10.6/search-commands/regex)
+  searches unanchored with PCRE. In [PCRE](https://www.pcre.org/current/doc/html/pcre2pattern.html)
+  Unicode properties are a separate option from UTF. Without them the
+  shorthand classes normally use ASCII.
+- [Elasticsearch regexp](https://www.elastic.co/docs/reference/query-languages/query-dsl/regexp-syntax)
+  matches a whole term. Lucene has no `^` or `$` anchors.
+- SQLite needs a function for `REGEXP`. [Zircolite](https://github.com/wagga40/Zircolite/blob/master/docs/Internals.md)
+  uses [Python regular expressions](https://docs.python.org/3/library/re.html),
+  whose text classes are Unicode by default.
+
+We ran these probes on a JSON process event. Each test had its own
+delimiters in `CommandLine`. Zircolite got SQL with inline flags.
+
+| Test | sigma-hits | Hayabusa 4.6.0 | Chainsaw 2.18.3 | Zircolite 4.12.0 |
+|---|---|---|---|---|
+| `\w` on U+00E9, `\b` between `=` and U+00E9 | no | yes | yes | yes |
+| `\d` on U+0663, `\s` on U+00A0 | no | yes | yes | yes |
+| `.` on U+00E9 | yes | yes | yes | yes |
+| U+00C9 on U+00E9 with `i` | yes | yes | yes | yes |
+| `ss` on sharp s with `i` | no | no | no | no |
+| `x` on `X` by default, dot across LF by default | no | no | no | no |
+| Middle line with `re\|m`, dot across LF with `re\|s` | yes | yes | rule refused | yes inline |
+| Same with `(?m)` and `(?s)` | yes | yes | yes | yes |
+| `last$` on `last` followed by LF | no | yes | no | yes |
+
+Hayabusa's reported value lost the final LF and showed a space in place
+of vertical tab. Its answer includes the way it reads the event. Use
+explicit ranges for rules where the distinction matters.
 
 ## COULD NOT HIT
 
@@ -83,14 +163,41 @@ Compared on 85,063 events of [EVTX-ATTACK-SAMPLES](https://github.com/sbousseade
 [hayabusa-sample-evtx](https://github.com/Yamato-Security/hayabusa-sample-evtx), with SigmaHQ's rules at `7e5653f`, by
 [tests/compare.py](../tests/compare.py). For Zircolite 4.12.0, whose rules are converted beforehand, only rules that both have count.
 
+The new rules gave 3,739 hits. Count each rule, record number and UTC
+second once across copies of logs and there are 3,690. Of these, 3,689
+come from regular expressions. One is a Security 4765 event in three
+files. The rule now loads because the empty value of `SidHistory` in its
+other branch is read as `null`.
+
+| New rules only | In both | Only here | Only there |
+|---|---:|---:|---:|
+| Zircolite 4.12.0 | 3,690 | 0 | 0 |
+| Chainsaw 2.18.3 | 3,626 | 64 | 0 |
+| Hayabusa 4.6.0 | 3,626 | 64 | 85 |
+
+- We gave Chainsaw its `sigma-event-logs-all.yml` mapping and Hayabusa
+  the raw Sigma files with all channels and event IDs enabled. Zircolite
+  had 100 of the 101 rule IDs in its Windows conversions.
+- All 64 were Security 4688. The counts were 27 for dynamic compilation,
+  20 for long PowerShell commands, 16 for special characters in PowerShell
+  and one for a registry import. Replaying the records with `NewProcessName`
+  as `Image` and `ParentProcessName` as `ParentImage` recovered all 64.
+- The 85 were from one Application keyword rule on Security (47),
+  PowerShell (30) and Defender (8). We keep that rule on Application.
+  Chainsaw refused it.
+- On the healthy server the new hits were 15 instances of the WSMan provider
+  in event 600. Hayabusa and Zircolite found all 15. Chainsaw found none
+  with its supplied mapping. Replaying with the strings joined and `Data`
+  mapped to that field recovered all 15.
+
+Earlier comparisons of rules already supported in 0.1.0 included these
+differences. The checker here is evtx-sigma-checker 0.8.5.
+
 | Difference | Hits | Cause |
 |---|---|---|
-| Only in Zircolite and evtx-sigma-checker 0.8.5 | 3,689 | Regular expressions. Chainsaw 2.18.3 has 3,625 of them |
 | Not in Chainsaw | 914 | Event 4688, for which its mapping has fewer names |
 | Not in Zircolite, nor Chainsaw | 89 | A cleared log. They take `Channel` for the log that says so, and give the rule for important logs instead |
 | Not in Zircolite, nor in the checker | 78 | `IntegrityLevel`, which 4688 has under another name |
 | Not in the checker | 22 | An identifier in small letters, which the rule has in capitals. There the opposite rule hits |
 | Only in Chainsaw | 46 | A rule for Linux on Windows events, and one for deleted keys on a key that was made |
 | Only in the checker | 16 | A filter on `Data`, which the checker doesn't see |
-
-The rest are single hits.

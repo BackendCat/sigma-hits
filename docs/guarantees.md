@@ -13,10 +13,36 @@ function. Names of tests are functions in [tests/program.py](../tests/program.py
 | For the tests of single fields in a rule, and any record: the rule hits exactly if `and`, `or` and `not` over the answers of these tests say so. Missing fields and `not` around brackets are included. | proof, and tests for how the file becomes this form | [src/lib.rt](../src/lib.rt): `compile`, `run`; [specs/Lib.antt](../specs/Lib.antt): `correct`; `meaning` |
 | `contains`, `startswith`, `endswith` and whole texts find what they say. | proof | `contains`, `matches_text` |
 | `*` and `?` match as they should. | tests: each pattern of up to 4 characters on each text of up to 4, against Python. The proof says only that the code fills [the table](../specs/Lib.antt) that we wrote down | `meaning`; `wildcard` |
+| For every character sequence, the search of a compiled expression terminates and reports a hit exactly when some prefix ends in its goal language. | proof | [find](../src/search.rt), [prefix languages](../specs/Search.antt), [exact](../specs/Ends.antt) |
+| Reading the syntax, expanding repeats and choosing a minimum length and required literal preserve the intended searches. | tests, including both Rust regex and RE2 on 222 corpus values and 200,000 random pairs in the shared subset | `expressions`, [compiler](../rules/src/regex/lower.rt) |
 | With many rules at once, each gets its own answer. | proof | `check`: `hits`; `every_hit` |
 | Modifiers, numbers, `null` and words without a field work as [this page](meaning.md) says. | tests | `meaning`, `reading` |
 | With `--windows`, a rule sees the events of its log and no others. | tests | `windows`; [tests/taxonomy.py](../tests/taxonomy.py) |
-| SigmaHQ's rules hit their own test logs as often as SigmaHQ says, or are refused by name. | tests: 426 of 444, and 18 refused, on 2026-12-26 | [tests/sigmahq.py](../tests/sigmahq.py) |
+| SigmaHQ's rules hit their own test logs as often as SigmaHQ says. | tests on all 444 scored logs at `7e5653f` | [tests/sigmahq.py](../tests/sigmahq.py) |
+
+### What the regex proof starts with
+
+A compiled expression names sets of prefixes. A name can ask whether
+the last character follows a prefix in another set, test a gap, or take
+the union or intersection of two earlier sets. The empty prefix has no
+last character. This gives each name a meaning even for `(a?)*`.
+The proof of `find` has no premise about the text. It includes the gap
+after the last character, even on empty text.
+
+[The bound](../specs/Ends.antt) counts a goal lookup, every gate and
+every class range per gap up to the first hit. This model costs at most
+`(characters + 1) * (1 + gates + ranges)`. The code keeps two rows and
+can stop a class scan early. The checker does not count machine
+instructions. It also does not verify the translation from rule text
+to these names. For example, a compiler that requires `a` for `a?b`
+could lose the hit on `b` and still pass the search proof.
+
+The literal check considers only adjacent singleton classes in a
+required sequence. Every match includes those characters together.
+A positive repeat includes at least one copy. The compiler skips optional
+parts and choices with several arms. For length it adds lower bounds in
+a sequence and takes the smaller one at a choice. Scanning for the
+literal also takes at most linear work in text length times expression size.
 
 ## Knowing what was not looked for
 
@@ -74,6 +100,5 @@ function. Names of tests are functions in [tests/program.py](../tests/program.py
 - **That a hit is an attack.** Read the rule: many list what else causes it.
 - **That every rule that can't hit is listed.** The program looks at which fields are there, not at which values are possible.
 - **That a rule means what its author wanted.** A field with a wrong name shows only in the list of missing fields.
-- **A bound on time.** An event of 30,000 characters takes a tenth of a second with SigmaHQ's rules for Windows, and one of 4 MiB took 11 seconds. Somebody who fills
-  a log with such events makes you wait.
+- **A wall clock limit.** Large expressions on long values cost more, and many rules may inspect the same text.
 - **Correct times.** They stand in the report as the record has them.

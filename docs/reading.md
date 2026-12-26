@@ -25,3 +25,10 @@ Rules are read as a part of [YAML 1.2](https://yaml.org/spec/1.2.2/), and what i
 - Names of selections have letters, digits and `_`.
 - A selection that the condition doesn't use has to be right too.
 - At most 64 brackets inside each other in a condition.
+- A [regular expression](meaning.md#regular-expressions) can have 4,096 UTF-8 bytes,
+  64 levels of groups and repeat counts up to 1,000. The expanded form may
+  use 8,192 cells. Count the two constants, one cell per gate, per class
+  range after folding, and per part built while joining the copies.
+  Each use in a rule costs 32 units per cell against the 4,194,304 unit
+  rule budget, in addition to the source charge. Repeated uses share
+  parsing within a rule document.

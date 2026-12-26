@@ -31,10 +31,10 @@ Hits by level: 1 high, 1 medium
 Records: 1 read, 2025-10-25 17:02:36 to 2025-10-25 17:02:36 UTC
 
 Rules: 2426
-  1155 ran on every record of their log
-  1183 had NO RECORD of their log here, 580 of them critical or high
-        205  windows/registry_set: Microsoft-Windows-Sysmon/Operational event 13
-        161  windows/file_event: Microsoft-Windows-Sysmon/Operational event 11
+  1198 ran on every record of their log
+  1219 had NO RECORD of their log here, 612 of them critical or high
+        206  windows/registry_set: Microsoft-Windows-Sysmon/Operational event 13
+        167  windows/file_event: Microsoft-Windows-Sysmon/Operational event 11
 ...
 ```
 
@@ -48,11 +48,11 @@ For x86-64 Linux. In an empty folder, this gives the answer above:
 ```bash
 mkdir Logs sigma &&
   curl -fLO "https://github.com/BackendCat/evtx/releases/download/v0.1.0/evtx-0.1.0-linux-x86_64.tar.gz{,.sha256}" &&
-  curl -fLO "https://github.com/BackendCat/sigma-hits/releases/download/v0.1.0/sigma-hits-0.1.0-linux-x86_64.tar.gz{,.sha256}" &&
-  sha256sum -c *.sha256 && tar -xf evtx-0.1.0-linux-x86_64.tar.gz && tar -xf sigma-hits-0.1.0-linux-x86_64.tar.gz &&
+  curl -fLO "https://github.com/BackendCat/sigma-hits/releases/download/v0.2.0/sigma-hits-0.2.0-linux-x86_64.tar.gz{,.sha256}" &&
+  sha256sum -c *.sha256 && tar -xf evtx-0.1.0-linux-x86_64.tar.gz && tar -xf sigma-hits-0.2.0-linux-x86_64.tar.gz &&
   curl -fLo Logs/Sysmon.evtx https://raw.githubusercontent.com/SigmaHQ/sigma/7e5653f48a85fd2e12f79f2ead7451776e49dce0/regression_data/rules/windows/process_creation/proc_creation_win_certutil_download/19b08b1c-861d-4e75-a1ef-ea0c1baf202b.evtx &&
   curl -fL https://github.com/SigmaHQ/sigma/archive/7e5653f48a85fd2e12f79f2ead7451776e49dce0.tar.gz | tar -xz --strip-components=1 -C sigma &&
-  PATH=$PWD/evtx-0.1.0-linux-x86_64:$PWD/sigma-hits-0.1.0-linux-x86_64:$PATH &&
+  PATH=$PWD/evtx-0.1.0-linux-x86_64:$PWD/sigma-hits-0.2.0-linux-x86_64:$PATH &&
   evtx --flat Logs 2> evtx.txt | sigma-hits --windows sigma/rules/windows
 ```
 <!-- status 1 -->
@@ -60,16 +60,16 @@ mkdir Logs sigma &&
 The status is 1 because 88 rules were refused. To install both programs:
 
 ```sh
-sudo install evtx-0.1.0-linux-x86_64/evtx sigma-hits-0.1.0-linux-x86_64/sigma-hits /usr/local/bin/
+sudo install evtx-0.1.0-linux-x86_64/evtx sigma-hits-0.2.0-linux-x86_64/sigma-hits /usr/local/bin/
 ```
 
-Check the build with `gh attestation verify sigma-hits-0.1.0-linux-x86_64.tar.gz --repo BackendCat/sigma-hits`.
+Check the build with `gh attestation verify sigma-hits-0.2.0-linux-x86_64.tar.gz --repo BackendCat/sigma-hits`.
 
 ## What the report tells you
 
 - **NO RECORD of their log** means the log is missing or empty. Many rules need [Sysmon](https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon) or PowerShell's script block log.
 - **COULD NOT HIT** means a required field was missing or empty. By default Windows omits `CommandLine` when logging processes.
-- **REFUSED** rules need another program. Of SigmaHQ's 2,879 Windows rules, 119 were refused, **77 critical or high**. 99 use regular expressions.
+- **REFUSED** rules need another program. Of SigmaHQ's 2,879 Windows rules, 18 were refused, **two high and none critical**. Both high rules need the site's list of domain controllers.
 - **NOT read** or **NOT whole** means a broken record or value, or an event that was hidden in the log.
 
 [`process_creation`](docs/meaning.md#which-records-a-rule-sees) covers Sysmon event 1 and Security event 4688.
@@ -101,30 +101,34 @@ evtx --flat Logs | sigma-hits --windows --json sigma/rules/windows 2> rules.json
 
 ## Compared to
 
-We compared results on 85,063 events from public attack samples on 2026-12-26.
+On 85,063 public attack events, 0.2.0 gave 9,342 hits, up from 5,603.
+After counting copies of the same event once, the new rules added 3,690 hits.
+One rule, Metasploit SMB Authentication, accounts for 3,562.
 
-- **[Hayabusa](https://github.com/Yamato-Security/hayabusa)** has more rules, regular expressions, correlations, event descriptions and a timeline.
-- **[Chainsaw](https://github.com/WithSecureOpenSource/chainsaw)** supports regular expressions, keyword searches, MFT and registry hives. It took 7 seconds on many cores, sigma-hits 16 on one. It found 914 fewer hits on event 4688.
-- **[Zircolite](https://github.com/wagga40/Zircolite)** includes rules and reads auditd and Sysmon for Linux.
+- **[Hayabusa](https://github.com/Yamato-Security/hayabusa)** adds correlations, event descriptions and a timeline. With raw Sigma rules on all channels it also reported 85 hits outside the log one rule asks for.
+- **[Chainsaw](https://github.com/WithSecureOpenSource/chainsaw)** also searches MFT and registry hives. Like Hayabusa it missed 64 of the new hits on Security event 4688. The field names matter.
+- **[Zircolite](https://github.com/wagga40/Zircolite)** found all 3,690. It includes converted rules and reads auditd and Sysmon for Linux.
 
-Zircolite found 3,689 hits with rules refused here, 3,562 from one rule. [Other differences](docs/meaning.md#where-other-programs-answer-otherwise). Hayabusa counts rules whose log is present. None lists those without records.
+[How we compared the hits](docs/meaning.md#where-other-programs-answer-otherwise). Hayabusa counts rules whose log is present. This program also names the rules left without records.
 
 ## Guarantees
 
 sigma-hits is written in [Rattle](https://github.com/anthropics/rattle), a language like Rust with a proof checker. The proofs cover these properties.
 
 - Once rules and records are read, the matcher combines conditions as written, including `not` and missing fields.
+- A compiled regular expression hits exactly when some position ends a match. The parser and the choice of a required literal are tested separately.
 - A COULD NOT HIT rule cannot match a record with the same fields missing.
 - Duplicate names in records and rule files cause refusal.
 - The counter checks each run separately and remembers earlier count errors.
 
-Tests cover line recognition, routing, modifiers, files and reporting. Of SigmaHQ's 444 test logs, 426 gave the expected hits and 18 needed a refused rule. [What each proof and test covers](docs/guarantees.md).
+Tests cover line recognition, routing, modifiers, files and reporting. All 444 scored SigmaHQ test logs gave the expected hit counts. [What each proof and test covers](docs/guarantees.md).
 
 ## Limits
 
-- No regular expressions, correlations, filters or placeholders (`expand`). These rules are refused by name. No message texts.
-- On 694,067 Windows Server events (0.8 GB JSON), about 20 seconds on one core and under 20 MB of memory.
-- Three rules of level high hit on that healthy server.
+- [Regular expressions](docs/meaning.md#regular-expressions) search by character. Word, digit and space tests use ASCII. No backreferences or lookaround. [Size limits](docs/reading.md#rules) apply after expanding counts.
+- No correlations, filters, placeholder expansion or message texts. Of the 18 refusals, 15 need tracing events, two need placeholder values and one needs quotes around a number.
+- On 694,067 healthy Windows Server events (0.8 GB JSON), about 34 seconds on one core and 22 MiB of memory, up from 28 seconds and 18 MiB. We split one large input at a block boundary. The reader flagged the split. Both runs used the same records.
+- Three high rules hit on that healthy server. The new rules added 15 medium hits on the WSMan provider.
 
 ## Documentation
 
