@@ -15,6 +15,8 @@ Each invocation ends with one line like this, including the final newline (LF).
 The three fields are required. `records` and `status` are unsigned JSON integers.
 The count includes every event line, even one that sigma-hits could not read.
 The end line never goes to a rule. The name `__end` is reserved by evtx.
+Windows events may have up to 1024 fields. The 4 MiB line limit still applies.
+A larger event counts toward the end check and is reported as unreadable.
 
 You can join runs with `cat` or a loop. Each count starts at zero after the previous end.
 An event after an end starts another run and needs its own end. A missing or invalid end,

@@ -12,17 +12,17 @@ from Rattle.projection.types use
     View, Cell, Absent, Literal, Text, Nested, Record, BadShape, BadNumber, Row
 
 -- Count structural colons outside strings before decoding and checking uniqueness.
-abbrev pub guard : List ℕ → Bool → Bool → Bool → ℕ → Bool
-guard [] quoted escaped opened n = true
-guard (x ∷ xs) q e o n =
-    cond e (guard xs q false o n)
-    (cond (q && eqb x 92) (guard xs true true o n)
-    (cond (eqb x 34) (guard xs (not q) false o n)
-    (cond q (guard xs q e o n)
-    (cond (eqb x 123) (not o && guard xs false false true n)
+abbrev pub guard : ℕ → List ℕ → Bool → Bool → Bool → ℕ → Bool
+guard limit [] quoted escaped opened n = true
+guard limit (x ∷ xs) q e o n =
+    cond e (guard limit xs q false o n)
+    (cond (q && eqb x 92) (guard limit xs true true o n)
+    (cond (eqb x 34) (guard limit xs (not q) false o n)
+    (cond q (guard limit xs q e o n)
+    (cond (eqb x 123) (not o && guard limit xs false false true n)
     (cond (eqb x 91) false
-    (cond (eqb x 58) (ltb n 256 && guard xs false false o (n + 1))
-      (guard xs q e o n)))))))
+    (cond (eqb x 58) (ltb n limit && guard limit xs false false o (n + 1))
+      (guard limit xs q e o n)))))))
 
 abbrev pub whole : List ℕ → Bool
 whole [] = true

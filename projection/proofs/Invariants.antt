@@ -3,15 +3,15 @@ mod invariants ⦃this_target : ThisTarget⦄ where
 
 from RattleGenerated.Prelude use false, ◌≡◌, ◌++◌, ◌+◌, length
 from Rattle.projection.crate.given use
-    flat-given, whole-given, valid-given, integer-given, columns-given, words-given
+    flat_with_limit-given, whole-given, valid-given, integer-given, columns-given, words-given
 from Rattle.projection.specs use
     guard, whole as plain, valid as allowed, integer as number, columns as lookup, words as search
 from Rattle.coilson.types use tree-Json-Object-pair-list-back as members
 
-abbrev pub flat {𝓁} : flat-given {𝓁, _}
-flat = record {
-  loop-b = λ now. guard now.b-iterator now.string now.escape now.object now.fields
-    ≡ guard now.line.now false false false 0;
+abbrev pub flat_with_limit {𝓁} : flat_with_limit-given {𝓁, _}
+flat_with_limit = record {
+  loop-b = λ now. guard now.limit now.b-iterator now.string now.escape now.object now.fields
+    ≡ guard now.limit now.line.now false false false 0;
 }
 
 abbrev pub whole {𝓁} : whole-given {𝓁, _}

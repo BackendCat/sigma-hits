@@ -37,6 +37,7 @@ function. Names of tests are functions in [tests/program.py](../tests/program.py
 | A record is read exactly if it is one flat object by the rules of JSON, and with the same values as Python reads. | proof that it is what our written-down JSON says, tests against Python with 40,000 damaged lines | `strict`; [tests/damage.py](../tests/damage.py) |
 | Each record increments the current count or marks overflow. Each end checks the count and resets it. A later good count cannot undo a failed check. | proof for the counter, given the calls for records and ends | [projection/src/lib.rt](../projection/src/lib.rt) `Parts` |
 | With `--windows`, a missing end, a count mismatch or an evtx error makes the report incomplete and sets status 2 or 3. No rule sees an end. | tests, including every byte cut of two joined runs | `seam`, [tests/sigmahq.py](../tests/sigmahq.py) |
+| The field limit is 1024 for Windows and 256 for other modes. | proof of the structural check against the given limit, tests of the limits chosen | [projection/src/lib.rt](../projection/src/lib.rt) `flat_with_limit`, `widths` |
 | A broken or very long line costs only itself. It is named, and the status is 2 or 3. | tests | `streams` |
 | `--json` gives the record byte for byte. | tests | `streams` |
 

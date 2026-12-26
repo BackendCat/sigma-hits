@@ -24,8 +24,13 @@ pub struct Seen {
 /// The mark that evtx gives.
 pub const PARTIAL: &str = "__partial";
 
-pub fn read(line: &[u8]) -> Result<Json, &'static str> {
-    if !projection::flat(line) {
+pub fn read(line: &[u8], windows: bool) -> Result<Json, &'static str> {
+    // evtx --flat allows 1024 fields. Some CAPI2 events exceed the ordinary limit.
+    if windows {
+        if !projection::flat_with_limit(line, 1024) {
+            return Err("a nested object or array, or over 1024 fields");
+        }
+    } else if !projection::flat(line) {
         return Err("a nested object or array, or over 256 fields");
     }
     strict::strict(line).ok_or("not JSON, not UTF-8, or a name occurs twice")

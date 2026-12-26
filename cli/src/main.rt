@@ -194,7 +194,7 @@ fn stream(book: &mut Book, totals: &mut Totals, json: bool) -> Option<()> {
 fn process(book: &mut Book, totals: &mut Totals, json: bool, raw: &[u8], oversized: bool, newline: bool) -> Option<()> {
     totals.lines += 1;
     let line = totals.lines;
-    let event = if oversized { Err("over 4 MiB") } else { record::read(raw) };
+    let event = if oversized { Err("over 4 MiB") } else { record::read(raw, totals.runs.is_some()) };
     if let Some(runs) = &mut totals.runs {
         if let Ok(value) = &event {
             if value.get("__end").is_some() {

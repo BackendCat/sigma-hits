@@ -30,7 +30,13 @@ pub enum Record {
 }
 
 pub fn flat(line: &[u8]) -> bool
-    ensures { result ≡ specs.guard line.now false false false 0 }
+    ensures { result ≡ specs.guard 256 line.now false false false 0 }
+{
+    flat_with_limit(line, 256)
+}
+
+pub fn flat_with_limit(line: &[u8], limit: usize) -> bool
+    ensures { result ≡ specs.guard limit line.now false false false 0 }
 {
     let mut string = false;
     let mut escape = false;
@@ -52,7 +58,7 @@ pub fn flat(line: &[u8]) -> bool
             } else if b == 91 {
                 return false;
             } else if b == 58 {
-                if fields >= 256 {
+                if fields >= limit {
                     return false;
                 }
                 fields += 1;

@@ -275,6 +275,21 @@ def seam():
     equal("end across reads", call(["--windows", path], data).returncode, 0)
 
 
+def widths():
+    # evtx can emit 1024 fields. A public CAPI2 event has 285.
+    source = field("F: x", log="{product: windows}")
+    for size in (256, 257, 285, 1024, 1025):
+        record = {f"key{i}": i for i in range(size - 1)}
+        record["F"] = "x"
+        line = json.dumps(record).encode() + b"\n"
+        for mode in (["--windows"], ["--any-log"], ["--log", "product=windows"]):
+            windows = mode == ["--windows"]
+            fits = size <= (1024 if windows else 256)
+            status, hits, _, rows = run(source, line + (end(1) if windows else b""), mode)
+            equal(f"{mode} with {size} fields", (status, len(hits), rows[-1]["record_errors"], rows[-1]["complete"]),
+                  (0 if fits else 2, int(fits), int(not fits), True))
+
+
 def windows():
     def routed(name, log, events, wanted, body="EventID|exists: true"):
         lines = b"".join(json.dumps(event).encode() + b"\n" for event in events)
@@ -432,6 +447,6 @@ def report():
     equal("report: no hit", (quiet.returncode, b"No rule hit. That a rule didn't hit doesn't mean" in quiet.stdout), (0, True))
 
 
-for part in (reading, meaning, refused, seam, windows, could, logs, files, streams, report):
+for part in (reading, meaning, refused, seam, widths, windows, could, logs, files, streams, report):
     part()
 print(checks, "checks of the program")
