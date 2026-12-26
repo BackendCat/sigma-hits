@@ -51,3 +51,24 @@ character. The last cell after the last character answers the test.
 The compiler pushes negation down the tree by exchanging Both and Either.
 Its correctness law holds for every record, including absent fields.
 The input adapter, projection and output formatting sit outside this law.
+
+## Additional modifiers
+
+The [Sigma modifier definitions](https://sigmahq.io/sigma-specification/specification/sigma-appendix-modifiers.html)
+give the operations. This profile accepts these exact chains.
+
+* cidr takes an IPv4 or IPv6 address, slash and decimal prefix length.
+  Require a string address of the same family. Ignore host bits in
+  the operand. An invalid record address fails the predicate.
+* fieldref compares two present values of the same type. Compare text
+  with the default scalar case fold. With fieldref|contains require
+  two strings and search for the other field as literal text.
+* base64|contains looks for the padded RFC 4648 encoding of UTF-8.
+  base64offset|contains searches the complete six-bit groups inside
+  the operand at any of the three possible alignments. Prefix the
+  latter chain with wide or utf16le for UTF-16LE without a BOM.
+  Use nonempty literal text up to 65536 UTF-8 bytes without star or
+  question mark. Each offset must supply a complete group. The
+  resulting text comparison uses the default case fold.
+* A list in these forms means any operand. Refuse other combinations
+  with these modifiers. Refuse re even with i, m or s flags.

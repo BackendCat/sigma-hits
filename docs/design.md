@@ -28,22 +28,27 @@ observations for that setup. The backend choices below matter to an author.
 | all [a,b] on a | yes/no | AND, require two or more |
 | contains a?b on zaQbz | both yes | surround parsed pattern with stars |
 | re ^a on A | no/no REGEXP function | refuse pending PCRE subset checks with [coilregex](https://github.com/iluebbe/coilregex) |
-| cidr 10.1.0.0/16 on 10.1.2.3 | both yes | refuse |
+| cidr 10.1.0.0/16 on 10.1.2.3 | both yes | prefix in the same IP family |
 | windash -k on /k | both yes | five dash forms |
-| base64offset then contains abc on YWJj | both yes | refuse |
+| base64offset then contains abc on YWJj | both yes | any stable alignment |
 | number 42 on text 42 and reverse | both no | typed integer equality |
 | 1 of selection* with matching selection | both yes | OR over matching names, refuse empty set |
 | keyword cat on bobcat | both errors | substring in any text value |
 
-Use a strict YAML profile over PyYAML syntax nodes. Reject duplicate keys, tags,
-aliases, unknown logic and unsupported values. PraxisGrove/rattle-yaml
-(Apache-2.0) has depth and arithmetic statements. I found no proof of parse
-fidelity. jopohl/sigma-rust (MIT or Apache-2.0) covers 2.0.0. The Go engine
-by markuskont is Apache-2.0. Neither supplies our Rattle proof.
+Use the [YAML profile](profile.md) with PyYAML syntax nodes as a test
+oracle. [PraxisGrove/rattle-yaml](https://github.com/PraxisGrove/rattle-yaml)
+(Apache-2.0) also supports general YAML emission. Its schema conversion
+can discard the spelling needed for this profile. jopohl/sigma-rust
+(MIT or Apache-2.0) covers 2.0.0. The Go engine by markuskont is
+Apache-2.0. Neither supplies our Rattle proof.
 
-At SigmaHQ/sigma 7e5653f, 3038/3163 main files and 3616/3807 across rules*
-pass the modifier screen. Regex occurs in 92 and 125 respectively (2.91%
-and 3.28%). The reader admits 3034 main and 3611 total. See tests/count.py.
+At SigmaHQ/sigma 7e5653f, 3067 of 3163 main files and 3650 of 3807
+across rules* are admitted. Regex occurs in 92 and 125 respectively.
+See tests/count.py. coilregex (Apache-2.0) processes nodes per byte,
+but its byte dot, missing anchors, counts and flags preclude the
+required semantics. jiayaoqijia/regex-automata-rattle lists GPL-3.0.
+Both remain outside the binary. The exact refusals include re and
+its flags. Placeholder expansion requires deployment-specific values.
 
 ## What to prove
 
