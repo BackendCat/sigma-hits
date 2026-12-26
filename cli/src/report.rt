@@ -126,10 +126,10 @@ pub fn json(book: &Book, totals: &Totals, status: u8) -> String {
         out.push_str(&format!("{{\"kind\":\"no_rule\",\"channel\":{},\"records\":{count}}}\n", quote(channel)));
     }
     out.push_str(&format!(
-        "{{\"kind\":\"summary\",\"rules\":{},\"ran\":{},\"could_not_hit\":{},\"no_record\":{},\"other_log\":{},\"refused\":{},\"left_out_files\":{},\"lines\":{}{extra},\"record_errors\":{},\"partial\":{},\"hits\":{hits},\"complete\":{},\"status\":{status}}}\n",
+        "{{\"kind\":\"summary\",\"rules\":{},\"ran\":{},\"could_not_hit\":{},\"no_record\":{},\"other_log\":{},\"refused\":{},\"left_out_files\":{},\"lines\":{}{extra},\"record_errors\":{},\"partial\":{},\"hidden\":{},\"hits\":{hits},\"complete\":{},\"status\":{status}}}\n",
         book.rules.len(), count(&fates, Fate::Ran), count(&fates, Fate::CouldNotHit), count(&fates, Fate::NoRecord),
         count(&fates, Fate::Other), count(&fates, Fate::Refused), book.left_out, totals.lines, totals.bad_count, totals.partial,
-        totals.complete()
+        totals.hidden, totals.complete()
     ));
     out
 }
@@ -191,6 +191,13 @@ pub fn text(book: &Book, totals: &Totals) -> String {
             "        or the event was hidden in the log: removed, or put there. evtx --account names each one"
         ));
     }
+    if totals.hidden > 0 {
+        out.push_str(&format!(
+            "  HIDDEN: {}. The log's own list of events leaves this out, and so do tools that follow that list.\n{}\n",
+            counted(totals.hidden, "record"),
+            "        Somebody may have removed it, or it is a leftover of older events. In --json, __source says where it was"
+        ));
+    }
     if !totals.whole {
         out.push_str("  STOPPED before the end: reading or writing failed\n");
     }
@@ -237,6 +244,9 @@ fn rule_text(out: &mut String, rule: &Rule) {
     }
     if hits.partial > 0 {
         out.push_str(&format!("\n          NOT whole: {} of them, see below", hits.partial));
+    }
+    if hits.hidden > 0 {
+        out.push_str(&format!("\n          HIDDEN in the log: {} of them, see below", hits.hidden));
     }
     out.push_str(&format!("\n          first: {}\n          rule: {}\n\n", hits.at, shown(&rule.place, 300)));
 }

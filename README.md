@@ -70,7 +70,8 @@ Check the build with `gh attestation verify sigma-hits-0.2.0-linux-x86_64.tar.gz
 - **NO RECORD of their log** means the log is missing or empty. Many rules need [Sysmon](https://learn.microsoft.com/en-us/sysinternals/downloads/sysmon) or PowerShell's script block log.
 - **COULD NOT HIT** means a required field was missing or empty. By default Windows omits `CommandLine` when logging processes.
 - **REFUSED** rules need another program. Of SigmaHQ's 2,879 Windows rules, 18 were refused, **two high and none critical**. Both high rules need the site's list of domain controllers.
-- **NOT read** or **NOT whole** means a broken record or value, or an event that was hidden in the log.
+- **NOT read** or **NOT whole** means a broken record or value.
+- **HIDDEN** means an event that the log's own list leaves out, perhaps since somebody removed it. Needs evtx 0.2.0. With 0.1.0 it counts as NOT whole.
 
 [`process_creation`](docs/meaning.md#which-records-a-rule-sees) covers Sysmon event 1 and Security event 4688.
 

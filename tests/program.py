@@ -444,7 +444,19 @@ def windows():
     equal("an event that is not whole", (done.returncode, b"NOT whole: 1 record, as evtx marked" in done.stdout,
                                          b"NOT whole: 1 of them, see below" in done.stdout,
                                          b"Hits by level: 1 high" in done.stdout), (0, True, True, True))
+    hidden = {"Channel": "Security", "EventID": 1, "CommandLine": "a_b", "__hidden": "true", "__source": "covered"}
+    for name in ("__hidden|exists: true", "__source: covered"):
+        routed("where an event was is no field", "{product: windows, service: security}", [hidden], [], name)
+    routed("where an event was is no word", "{product: windows, service: security}", [hidden], [], "'|all': [cover, tru]")
+    path = folder({"r.yml": field("CommandLine: 'a?b'", log="{product: windows}")})
     plain = {key: value for key, value in marked.items() if key != "__partial"}
+    for events, partial, count in (([hidden, plain], False, 1), ([dict(hidden, __partial="true"), hidden], True, 2), ([plain], False, 0), ([marked], True, 0)):
+        lines = b"".join(json.dumps(event).encode() + b"\n" for event in events) + end(len(events))
+        text = call(["--windows", path], lines).stdout.decode()
+        equal("hidden events", (f"  HIDDEN: {count} record" in text, f"HIDDEN in the log: {count} of them, see below" in text,
+                                "HIDDEN, line 1\n" in text, "NOT whole: 1 of them" in text), (count > 0, count > 0, count > 0, partial))
+        summary = json.loads(call(["--windows", "--json", path], lines).stderr.splitlines()[-1])
+        equal("hidden events counted", (summary["hidden"], summary["partial"], summary["complete"]), (count, int(partial), True))
     done = call(["--windows", folder({"r.yml": field("CommandLine: 'a?b'", log="{product: windows}")})], json.dumps(plain).encode() + b"\n" + end(1))
     equal("an event that is whole", b"NOT whole" in done.stdout, False)
     routed("cleared log", "{product: windows, service: system}", [cleared], [1], "Channel: Setup")

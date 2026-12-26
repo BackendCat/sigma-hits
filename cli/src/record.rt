@@ -15,14 +15,18 @@ pub struct Seen {
     pub number: String,
     /// The program in front could not give the event whole, and says so.
     pub partial: bool,
+    /// The program in front found it outside the log's own list of events.
+    pub hidden: bool,
     /// The channel, if it is a Windows event and there is no rule for it.
     pub unasked: Option<String>,
     /// The rules that hit, by their places in `Book::rules`.
     pub hits: Vec<usize>,
 }
 
-/// The mark that evtx gives.
-pub const PARTIAL: &str = "__partial";
+const PARTIAL: &str = "__partial";
+const HIDDEN: &str = "__hidden";
+/// What evtx says about an event. Rules don't see it.
+pub const MARKS: [&str; 3] = [PARTIAL, HIDDEN, "__source"];
 
 pub fn read(line: &[u8], windows: bool) -> Result<Json, &'static str> {
     // evtx --flat allows 1024 fields. Some CAPI2 events exceed the ordinary limit.
@@ -44,7 +48,7 @@ pub fn judge(mut event: Json, book: &mut Book) -> Result<Seen, &'static str> {
         projection::Record::Row(_, _) => {}
     }
     let mut seen = Seen {
-        time: String::new(), computer: String::new(), file: String::new(), number: String::new(), partial: false,
+        time: String::new(), computer: String::new(), file: String::new(), number: String::new(), partial: false, hidden: false,
         unasked: None, hits: Vec::new(),
     };
     if !matches!(&book.mode, Mode::Windows) {
@@ -59,6 +63,7 @@ pub fn judge(mut event: Json, book: &mut Book) -> Result<Seen, &'static str> {
     seen.file = text(&event, "__file");
     seen.number = text(&event, "EventRecordID");
     seen.partial = text(&event, PARTIAL) == "true";
+    seen.hidden = text(&event, HIDDEN) == "true";
     let origin = Origin::of(&event);
     windows::add_names(&mut event);
     let mut asked = false;

@@ -2,7 +2,7 @@
 
 use coilson::Json;
 use rules::Log;
-use super::record::PARTIAL;
+use super::record::MARKS;
 use super::text::lowered;
 
 const SYSMON: &str = "Microsoft-Windows-Sysmon/Operational";
@@ -301,7 +301,7 @@ impl Events {
 /// where a log was cleared: there a rule means the log that was cleared, and not the one that says so.
 pub fn add_names(event: &mut Json) {
     let Json::Object(fields) = event else { return; };
-    fields.retain(|(name, _)| name != PARTIAL);
+    fields.retain(|(name, _)| !MARKS.contains(&name.as_str()));
     if has(fields, CLEARED) {
         fields.retain(|(name, _)| name != "Channel");
     }
