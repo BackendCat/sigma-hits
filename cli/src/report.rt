@@ -195,7 +195,7 @@ pub fn text(book: &Book, totals: &Totals) -> String {
         out.push_str(&format!(
             "  HIDDEN: {}. The log's own list of events leaves this out, and so do tools that follow that list.\n{}\n",
             counted(totals.hidden, "record"),
-            "        Somebody may have removed it, or it is a leftover of older events. In --json, __source says where it was"
+            "        Somebody may have removed it. evtx --account names each one"
         ));
     }
     if !totals.whole {

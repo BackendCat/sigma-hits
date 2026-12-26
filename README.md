@@ -71,7 +71,7 @@ Check the build with `gh attestation verify sigma-hits-0.2.0-linux-x86_64.tar.gz
 - **COULD NOT HIT** means a required field was missing or empty. By default Windows omits `CommandLine` when logging processes.
 - **REFUSED** rules need another program. Of SigmaHQ's 2,879 Windows rules, 18 were refused, **two high and none critical**. Both high rules need the site's list of domain controllers.
 - **NOT read** or **NOT whole** means a broken record or value.
-- **HIDDEN** means an event that the log's own list leaves out, perhaps since somebody removed it. Needs evtx 0.2.0. With 0.1.0 it counts as NOT whole.
+- **HIDDEN** means an event that the log's own list leaves out, perhaps since somebody removed it. evtx 0.1.0 calls it NOT whole.
 
 [`process_creation`](docs/meaning.md#which-records-a-rule-sees) covers Sysmon event 1 and Security event 4688.
 
@@ -106,8 +106,8 @@ On 85,063 public attack events, 0.2.0 gave 9,342 hits, up from 5,603.
 Counting each rule, record number and second once, the new rules added 3,690 hits.
 One rule, Metasploit SMB Authentication, accounts for 3,562.
 
-- **[Hayabusa](https://github.com/Yamato-Security/hayabusa)** adds correlations, event descriptions and a timeline. With raw Sigma rules on all channels it also reported 85 hits outside the log one rule asks for.
-- **[Chainsaw](https://github.com/WithSecureOpenSource/chainsaw)** also searches MFT and registry hives. Like Hayabusa it missed 64 of the new hits on Security event 4688. The field names matter.
+- **[Hayabusa](https://github.com/Yamato-Security/hayabusa)** adds correlations, event descriptions and a timeline. With the converted rules that it ships, it found all but one of the 3,690.
+- **[Chainsaw](https://github.com/WithSecureOpenSource/chainsaw)** also searches MFT and registry hives. With the mapping that it ships, it missed 64 of the 3,690, all on Security event 4688, which has other field names.
 - **[Zircolite](https://github.com/wagga40/Zircolite)** found all 3,690. It includes converted rules and reads auditd and Sysmon for Linux.
 
 [How we compared the hits](docs/meaning.md#where-other-programs-answer-otherwise). Hayabusa counts rules whose log is present. This program also names the rules left without records.
@@ -117,7 +117,7 @@ One rule, Metasploit SMB Authentication, accounts for 3,562.
 sigma-hits is written in [Rattle](https://github.com/anthropics/rattle), a language like Rust with a proof checker. The proofs cover these properties.
 
 - Once rules and records are read, the matcher combines conditions as written, including `not` and missing fields.
-- A compiled regular expression hits exactly when some position ends a match. The parser and the choice of a required literal are tested separately.
+- The search of a compiled regular expression says yes exactly when some position ends a match. How the text of the expression becomes that form is tested, and so are the two shortcuts before the search.
 - A COULD NOT HIT rule cannot match a record with the same fields missing.
 - Duplicate names in records and rule files cause refusal.
 - The counter checks each run separately and remembers earlier count errors.

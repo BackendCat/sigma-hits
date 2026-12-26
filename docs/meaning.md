@@ -39,9 +39,12 @@ Names are compared exactly, with case. For Windows events, these names are added
 - `Data` for `Data[0]`, `Data[1]` and so on together, one on each line.
 
 If a field stands twice in an event, `evtx` names the second `Name#2`, and a rule for `Name` sees the first. `evtx` marks an event with `__partial` if it
-couldn't give it whole, or if it was hidden behind another: somebody removed it, or put it there. From version 0.2.0 on it marks a hidden event with `__hidden` and says in `__source` where it was:
-`covered` by another event, or in the `slack` behind the last one, which can hold old events of another log. `__partial` is then for damage only. Rules run on these events too and don't see the marks.
-The report counts them, and says at each rule how many of its hits have it. With `--json` it stands in `record`.
+couldn't give it whole, or if it was hidden behind another: somebody removed it, or put it there. From version 0.2.0 on it marks an
+event inside another one with `__hidden`, and `__partial` is for damage only. Rules run on these events too and don't see the marks.
+The report counts both marks, and says at each rule how many of its hits have them. With `--json` they stand in `record`.
+
+`evtx --recover` also gives old events from unused space, with `__source` `slack`. They can be copies or come from another log. The report doesn't
+count them apart, so look at `__source` in `--json` before you rely on such a hit. Rules don't see `__source`.
 
 If a log was cleared (events 104 and 1102), `Channel` in a rule is the log that was cleared.
 
@@ -176,12 +179,15 @@ other branch is read as `null`.
 |---|---:|---:|---:|
 | Zircolite 4.12.0 | 3,690 | 0 | 0 |
 | Chainsaw 2.18.3 | 3,626 | 64 | 0 |
-| Hayabusa 4.6.0 | 3,626 | 64 | 85 |
+| Hayabusa 4.6.0, SigmaHQ's own files | 3,626 | 64 | 85 |
+| Hayabusa 4.6.0, the converted rules that it ships | 3,689 | 1 | 30 |
 
 - We gave Chainsaw its `sigma-event-logs-all.yml` mapping and Hayabusa
   the raw Sigma files with all channels and event IDs enabled. Zircolite
   had 100 of the 101 rule IDs in its Windows conversions.
-- All 64 were Security 4688. The counts were 27 for dynamic compilation,
+- Hayabusa is meant to run with its converted rules, which know the names in event 4688. The 30 are hits of two rules with other titles
+  that it derives from the same files, and the one is a copy command that it reports under such a title.
+- With SigmaHQ's own files all 64 were Security 4688. The counts were 27 for dynamic compilation,
   20 for long PowerShell commands, 16 for special characters in PowerShell
   and one for a registry import. We replayed the records as JSON.
   Adding `NewProcessName` as `Image` recovered all 64 in Hayabusa and

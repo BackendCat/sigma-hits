@@ -448,9 +448,11 @@ def windows():
     for name in ("__hidden|exists: true", "__source: covered"):
         routed("where an event was is no field", "{product: windows, service: security}", [hidden], [], name)
     routed("where an event was is no word", "{product: windows, service: security}", [hidden], [], "'|all': [cover, tru]")
+    old = {"Channel": "Security", "EventID": 1, "CommandLine": "a_b", "__source": "slack"}
+    routed("where an old event was is no word", "{product: windows, service: security}", [old], [], "'|re|i': '^(slack|extra|covered|carved)$'")
     path = folder({"r.yml": field("CommandLine: 'a?b'", log="{product: windows}")})
     plain = {key: value for key, value in marked.items() if key != "__partial"}
-    for events, partial, count in (([hidden, plain], False, 1), ([dict(hidden, __partial="true"), hidden], True, 2), ([plain], False, 0), ([marked], True, 0)):
+    for events, partial, count in (([hidden, plain], False, 1), ([dict(hidden, __partial="true"), hidden], True, 2), ([plain], False, 0), ([marked], True, 0), ([old], False, 0)):
         lines = b"".join(json.dumps(event).encode() + b"\n" for event in events) + end(len(events))
         text = call(["--windows", path], lines).stdout.decode()
         equal("hidden events", (f"  HIDDEN: {count} record" in text, f"HIDDEN in the log: {count} of them, see below" in text,
