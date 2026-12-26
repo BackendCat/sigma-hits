@@ -12,7 +12,7 @@ Each invocation ends with one line like this, including the final newline (LF).
 {"__end":"evtx","records":63,"status":0}
 ```
 
-The three fields are required. `records` and `status` are unsigned JSON integers.
+Use exactly these fields. `records` and `status` are unsigned 64-bit and 8-bit JSON integers respectively.
 The count includes every event line, even one that sigma-hits could not read.
 The end line never goes to a rule. The name `__end` is reserved by evtx.
 Windows events may have up to 1024 fields. The 4 MiB line limit includes the final LF. Integers allow up to 128 characters including a minus sign.
@@ -66,7 +66,7 @@ A field in `missing` with fate `ran` can mean that a filter of the rule does not
 
 - `{"kind":"record_error","line":9,"reason":"..."}`: a record that couldn't be read. No rule saw it.
 - `{"kind":"no_rule","channel":"Setup","records":3}`: three events on Setup met no channel, category or trace restriction of a loaded rule. Rules for all Windows events can still see them.
-- `{"kind":"evtx_error","reason":"..."}` reports an incomplete Windows stream. For each distinct nonzero evtx `status`, a separate entry includes that code and the first `line` that reported it.
+- `{"kind":"evtx_error","reason":"..."}` covers invalid ends and incomplete streams. Each distinct nonzero evtx `status` gets its own entry with the first affected `line`.
 - `{"kind":"summary", ...}` is the last line. A missing summary or `complete: false` means the run was incomplete. It has the sum of each fate, `lines`, `record_errors`,
   `partial` (events marked incomplete, also hidden events with evtx 0.1.0), `hidden` (events that evtx 0.2.0 found inside another event, with `__hidden` in `record`), `hits`, `left_out_files` (skipped entries, each hidden folder counts once) and `status`.
 
