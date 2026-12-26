@@ -1,0 +1,15 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use List, ℕ, length, ◌≡◌, ◌+◌, []
+
+from Rattle.grammar.crate.given use word-given
+from Rattle.grammar.specs use scan
+from Rattle.grammar.types use Begin
+
+abbrev pub word {𝓁} : word-given {𝓁, _}
+word = record {
+  loop-rest = λ now. scan now.rest.now now.state now.i now.flow ≡ scan now.line.now Begin 0 now.flow;
+  loop-rest-measure = λ now. length now.rest;
+}
+

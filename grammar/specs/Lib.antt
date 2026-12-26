@@ -1,0 +1,190 @@
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, eqb, false, length, true, ℕ, not, ltb, take,
+    ◌&&◌, ◌+◌, ◌-◌, ◌*◌, ◌∷◌, ◌≡◌, ◌++◌, ◌||◌
+from Rattle.grammar.types use
+    Reason, Anchor, Alias, Tag, Directive, Indicator, Empty, Escape, Unclosed,
+    Unicode, Merge, Duplicate, Many, Depth, Indent, Colon, Extra, Separator,
+    Flow, Header, End, Tab, Control, Lex, Begin, Bare, Quoted, Doubled, Backslash,
+    Digits, Token, Invalid
+
+-- Positions saturate above the file limit.
+
+abbrev pub inc : ℕ → ℕ
+inc n =
+  (cond (ltb n 4194305)
+      (n + 1)
+      n)
+
+abbrev pub ws : ℕ → Bool
+ws x =
+  ((eqb x 32) || (eqb x 9))
+
+abbrev pub gap : ℕ → Bool
+gap x =
+  ((eqb x 0) || (ws x))
+
+abbrev pub punct : ℕ → Bool
+punct x =
+  ((eqb x 44) || (eqb x 91) || (eqb x 93) || (eqb x 123) || (eqb x 125))
+
+abbrev pub stop : ℕ → ℕ → Bool → Bool
+stop x next flow =
+  ((flow && (punct x)) || ((eqb x 58) && ((gap next) || (flow && (punct next)))))
+
+abbrev pub scalar : ℕ → Bool
+scalar x =
+  ((ltb x 1114112) && ((ltb x 55296) || (ltb 57343 x)))
+
+abbrev pub put : List ℕ → ℕ → List ℕ
+put text x = text ++ (x ∷ [])
+
+abbrev pub trim : List ℕ → ℕ → List ℕ
+trim word end = take end word
+
+abbrev pub initial : List ℕ → ℕ
+initial [] = 0
+initial (x ∷ xs) = x
+
+-- YAML 1.2.2 section 5.7. The sentinel lies outside Unicode.
+
+abbrev pub escaped : ℕ → ℕ
+escaped x =
+  (cond (eqb x 9)
+      9
+      (cond (eqb x 32)
+          32
+          (cond (eqb x 34)
+              34
+              (cond (eqb x 47)
+                  47
+                  (cond (eqb x 48)
+                      0
+                      (cond (eqb x 76)
+                          8232
+                          (cond (eqb x 78)
+                              133
+                              (cond (eqb x 80)
+                                  8233
+                                  (cond (eqb x 92)
+                                      92
+                                      (cond (eqb x 95)
+                                          160
+                                          (cond (eqb x 97)
+                                              7
+                                              (cond (eqb x 98)
+                                                  8
+                                                  (cond (eqb x 101)
+                                                      27
+                                                      (cond (eqb x 102)
+                                                          12
+                                                          (cond (eqb x 110)
+                                                              10
+                                                              (cond (eqb x 114)
+                                                                  13
+                                                                  (cond (eqb x 116)
+                                                                      9
+                                                                      (cond (eqb x 118)
+                                                                          11
+                                                                          1114112))))))))))))))))))
+
+abbrev pub hex : ℕ → ℕ
+hex x =
+  (cond ((ltb 47 x) && (ltb x 58))
+      (x - 48)
+      (cond ((ltb 64 x) && (ltb x 71))
+          (x - 55)
+          (cond ((ltb 96 x) && (ltb x 103))
+              (x - 87)
+              16)))
+
+abbrev pub digit : (List ℕ) → ℕ → ℕ → ℕ → ℕ → Lex
+digit w n acc x i =
+  (let d = (hex x) in
+  (cond ((ltb 15 d) || (ltb 268435455 acc))
+          (Invalid i Escape)
+          (let v = ((acc * 16) + d) in
+          (cond (ltb 1 n)
+                  (Digits w (n - 1) v)
+                  (cond (scalar v)
+                      (Quoted (put w v) 34)
+                      (Invalid i Unicode))))))
+
+abbrev pub escape : (List ℕ) → ℕ → ℕ → Lex
+escape w x i =
+  (let d = (escaped x) in
+  (cond (scalar d)
+          (Quoted (put w d) 34)
+          (cond (eqb x 120)
+              (Digits w 2 0)
+              (cond (eqb x 117)
+                  (Digits w 4 0)
+                  (cond (eqb x 85)
+                      (Digits w 8 0)
+                      (Invalid i Escape))))))
+
+abbrev pub opening : ℕ → ℕ → Bool → Lex
+opening x next flow =
+  (cond (eqb x 33)
+      (Invalid 0 Tag)
+      (cond (eqb x 34)
+          (Quoted [] 34)
+          (cond (eqb x 37)
+              (Invalid 0 Directive)
+              (cond (eqb x 38)
+                  (Invalid 0 Anchor)
+                  (cond (eqb x 39)
+                      (Quoted [] 39)
+                      (cond (eqb x 42)
+                          (Invalid 0 Alias)
+                          (cond ((eqb x 0) || (eqb x 35) || (ws x))
+                              (Invalid 0 Empty)
+                              (cond ((punct x) || (eqb x 64) || (eqb x 96) || (eqb x 124) || (eqb x 62) || (stop x next flow) || (((eqb x 45) || (eqb x 63)) && ((gap next) || (flow && (punct next)))))
+                                  (Invalid 0 Indicator)
+                                  (Bare (put [] x) 1)))))))))
+
+abbrev pub lex : Lex → ℕ → ℕ → ℕ → Bool → Lex
+lex Begin x next i flow =
+  (opening x next flow)
+lex (Bare w end) x next i flow =
+  (cond ((stop x next flow) || ((eqb x 35) && (ltb end i)))
+      (Token (trim w end) true end)
+      (Bare (put w x) (cond (ws x)
+              end
+              (inc i))))
+lex (Quoted w q) x next i flow =
+  (cond (eqb x q)
+      (cond ((eqb q 39) && (eqb next 39))
+          (Doubled w)
+          (Token w false (inc i)))
+      (cond ((eqb q 34) && (eqb x 92))
+          (Backslash w)
+          (Quoted (put w x) q)))
+lex (Doubled w) x next i flow =
+  (Quoted (put w 39) 39)
+lex (Backslash w) x next i flow =
+  (escape w x i)
+lex (Digits w n v) x next i flow =
+  (digit w n v x i)
+lex (Token w p n) x next i flow =
+  (Token w p n)
+lex (Invalid j e) x next i flow =
+  (Invalid j e)
+
+abbrev pub finish_word : Lex → ℕ → Lex
+finish_word Begin i =
+  (Invalid i Empty)
+finish_word (Bare w end) i =
+  (Token (trim w end) true end)
+finish_word (Token w p n) i =
+  (Token w p n)
+finish_word (Invalid j e) i =
+  (Invalid j e)
+finish_word _ i =
+  (Invalid i Unclosed)
+
+abbrev pub scan : List ℕ → Lex → ℕ → Bool → Lex
+scan [] s i f = finish_word s i
+scan (x ∷ xs) (Token w p n) i f = Token w p n
+scan (x ∷ xs) (Invalid j e) i f = Invalid j e
+scan (x ∷ xs) s i f = scan xs (lex s x (initial xs) i f) (inc i) f
+
