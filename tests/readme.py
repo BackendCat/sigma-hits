@@ -45,7 +45,9 @@ with tempfile.TemporaryDirectory() as name:
 
     done = shell(block("README.md", "timeline"), folder)
     assert done.stdout.count("\n") == 1 and "certutil" in done.stdout and "2025-10-25T17:02:36" in done.stdout, done
-    assert json.loads((folder / "rules.jsonl").read_text().splitlines()[-1])["kind"] == "summary"
+    summary = json.loads((folder / "rules.jsonl").read_text().splitlines()[-1])
+    assert summary["kind"] == "summary"
+    assert f"because {summary['refused']} rules were refused" in (ROOT / "README.md").read_text(), summary
 
     # The same with an event that tries to steer the terminal.
     hit = {"level": "high", "title": "T", "record": {"TimeCreated_SystemTime": "2026", "CommandLine": "a\x1b[2J\x9b\u202eb"}}

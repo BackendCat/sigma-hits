@@ -57,7 +57,7 @@ mkdir Logs sigma &&
 ```
 <!-- status 1 -->
 
-The status is 1 because 88 rules were refused. To install both programs:
+The status is 1 because 9 rules were refused. To install both programs:
 
 ```sh
 sudo install evtx-0.1.0-linux-x86_64/evtx sigma-hits-0.2.0-linux-x86_64/sigma-hits /usr/local/bin/
