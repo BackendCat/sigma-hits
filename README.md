@@ -109,7 +109,7 @@ Use lowercase levels. A missing or unknown level becomes `no level` and stops th
 set -o pipefail
 evtx --flat Logs | sigma-hits --windows --json sigma/rules/windows 2> rules.jsonl |
   jq -r 'if .level=="no level" then error(.source) else select(.level=="critical" or .level=="high") end |
-    [.record.TimeCreated_SystemTime, .title, (.record.CommandLine // "" | gsub("\\p{C}"; "?"))] | @tsv' | sort
+    [.record.TimeCreated_SystemTime, .title, .author, (.record.CommandLine // "" | gsub("\\p{C}"; "?"))] | @tsv' | sort
 ```
 
 `gsub` replaces control characters from commands. [rules.jsonl](docs/json.md) lists rule outcomes and input errors. Check its final summary.
@@ -191,6 +191,6 @@ Tests cover line recognition, routing, modifiers, files and reporting. All 444 s
 
 ## License
 
-[MIT](LICENSE). Release archives include third-party licences. SigmaHQ's rules are separate. `--json` credits authors as [their licence](https://github.com/SigmaHQ/Detection-Rule-License) requires.
+[MIT](LICENSE). Release archives include third-party licences. Keep SigmaHQ [credits](https://github.com/SigmaHQ/Detection-Rule-License) with hits. Only `--json` includes authors.
 
 AI agents (Claude and Codex) wrote the code, the proofs and the texts. [docs/guarantees.md](docs/guarantees.md) says what is proved, what is tested and what is trusted.
