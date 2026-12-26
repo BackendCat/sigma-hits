@@ -1,0 +1,89 @@
+use document::{Kind, Node, Parsed};
+
+pub enum Atom<'a> {
+    Text(&'a str),
+    Number(&'a str),
+    Truth(bool),
+    Null,
+}
+
+pub fn resolve(node: &Node) -> Parsed<Atom<'_>> {
+    let text = node.text()?;
+    if matches!(&node.kind, Kind::Text(_)) {
+        return Ok(Atom::Text(text));
+    }
+    match text {
+        "null" => return Ok(Atom::Null),
+        "true" => return Ok(Atom::Truth(true)),
+        "false" => return Ok(Atom::Truth(false)),
+        "" => return Err(node.at.error("implicit empty value")),
+        _ => {}
+    }
+    let digits = text.strip_prefix('-').unwrap_or(text);
+    if decimal(digits) && (digits == "0" || !digits.starts_with('0')) {
+        if text.len() > 128 {
+            return Err(node.at.error("integer exceeds 128 characters"));
+        }
+        return Ok(Atom::Number(text));
+    }
+    if ambiguous(&text.to_ascii_lowercase()) {
+        return Err(node.at.error(&format!("quote ambiguous scalar {text}")));
+    }
+    Ok(Atom::Text(text))
+}
+
+fn decimal(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit())
+}
+
+fn ambiguous(text: &str) -> bool {
+    if matches!(text, "y" | "n" | "yes" | "no" | "on" | "off" | "~" | "null" | "true" | "false") {
+        return true;
+    }
+    let unsigned = signless(text);
+    if matches!(unsigned, ".inf" | ".nan") {
+        return true;
+    }
+    if let Some(hex) = unsigned.strip_prefix("0x") {
+        return !hex.is_empty() && hex.bytes().all(|c| c.is_ascii_hexdigit() || c == b'_');
+    }
+    if unsigned.starts_with("0o") || unsigned.starts_with("0b") {
+        return digits(&unsigned[2..]);
+    }
+
+    let mut groups = text.split('-');
+    let year = groups.next().unwrap_or("");
+    let month = groups.next().unwrap_or("");
+    let day = groups.next().unwrap_or("");
+    if year.len() == 4 && decimal(year) && month.len() <= 2 && decimal(month) &&
+        !day.is_empty() && day.as_bytes()[0].is_ascii_digit() {
+        return true;
+    }
+
+    let mut exponent = unsigned.split('e');
+    let base = exponent.next().unwrap_or("");
+    if let Some(power) = exponent.next() {
+        if !digits(signless(power)) || exponent.next().is_some() {
+            return false;
+        }
+    }
+    let mut parts = base.split('.');
+    let whole = parts.next().unwrap_or("");
+    if let Some(fraction) = parts.next() {
+        if parts.next().is_some() || (!fraction.is_empty() && !digits(fraction)) {
+            return false;
+        }
+        if whole.is_empty() {
+            return digits(fraction);
+        }
+    }
+    !whole.is_empty() && whole.as_bytes()[0].is_ascii_digit() && whole.split(':').all(|s| digits(s))
+}
+
+fn digits(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit() || c == b'_')
+}
+
+fn signless(s: &str) -> &str {
+    if s.starts_with('+') || s.starts_with('-') { &s[1..] } else { s }
+}

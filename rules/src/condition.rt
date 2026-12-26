@@ -1,0 +1,136 @@
+use document::{At, Entry, Node, Parsed};
+use sigma::Rule;
+use super::{Scope, combine, lookup, nonempty, parts};
+
+pub fn name(entry: &Entry) -> Parsed<()> {
+    let s = entry.key.as_str();
+    let reserved = matches!(s, "and" | "or" | "not" | "of" | "all" | "them" | "timeframe");
+    if reserved || s.is_empty() || s.as_bytes()[0].is_ascii_digit() ||
+        !s.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_') {
+        return Err(entry.at.error(&format!("unsupported search identifier {s}")));
+    }
+    Ok(())
+}
+
+pub fn parse(node: &Node, entries: &[Entry], scope: &mut Scope<'_>) -> Parsed<Rule> {
+    let mut alternatives = Vec::new();
+    for clause in parts(node) {
+        let mut parser = Parser { at: clause.at, rest: nonempty(clause)?, entries };
+        alternatives.push(parser.expression(scope, false, 0)?);
+        if !parser.rest.trim().is_empty() {
+            return Err(clause.at.error("trailing condition token"));
+        }
+    }
+    combine(alternatives, false, node.at)
+}
+
+struct Parser<'a> {
+    rest: &'a str,
+    entries: &'a [Entry],
+    at: At,
+}
+
+impl<'a> Parser<'a> {
+    fn token(&mut self) -> Parsed<&'a str> {
+        let rest = self.rest.trim_start();
+        let mut n = 0;
+        for b in rest.bytes() {
+            if !b.is_ascii_alphanumeric() && b != b'_' && b != b'*' {
+                break;
+            }
+            n += 1;
+        }
+        if rest.starts_with('(') || rest.starts_with(')') {
+            n = 1;
+        }
+        if n == 0 {
+            return Err(self.at.error("missing or invalid condition token"));
+        }
+        self.rest = &rest[n..];
+        Ok(&rest[..n])
+    }
+
+    fn take(&mut self, word: &str) -> bool {
+        let rest = self.rest;
+        if let Ok(token) = self.token() {
+            if token == word {
+                return true;
+            }
+        }
+        self.rest = rest;
+        false
+    }
+
+    fn expression(&mut self, scope: &mut Scope<'_>, and: bool, depth: usize) -> Parsed<Rule> {
+        let mut terms = Vec::new();
+        let operator = if and { "and" } else { "or" };
+        loop {
+            if and {
+                terms.push(self.factor(scope, depth)?);
+            } else {
+                terms.push(self.expression(scope, true, depth)?);
+            }
+            if !self.take(operator) {
+                break;
+            }
+        }
+        combine(terms, and, self.at)
+    }
+
+    fn factor(&mut self, scope: &mut Scope<'_>, depth: usize) -> Parsed<Rule> {
+        if depth > 64 {
+            return Err(self.at.error("condition nesting exceeds 64"));
+        }
+        let word = self.token()?;
+        match word {
+            "not" => Ok(Rule::Negate(Box::new(self.factor(scope, depth + 1)?))),
+            "(" => {
+                let tree = self.expression(scope, false, depth + 1)?;
+                if !self.take(")") {
+                    return Err(self.at.error("expected closing parenthesis"));
+                }
+                Ok(tree)
+            }
+            "1" | "all" => {
+                if !self.take("of") {
+                    return Err(self.at.error("expected of"));
+                }
+                let pattern = self.token()?;
+                if pattern != "them" && !pattern.contains('*') {
+                    return Err(self.at.error("expected name pattern"));
+                }
+                let mut terms = Vec::new();
+                for entry in self.entries {
+                    let key = entry.key.as_str();
+                    if key != "condition" && !key.starts_with('_') &&
+                        (pattern == "them" || fits(pattern, key)) {
+                        terms.push(scope.selection(&entry.value)?);
+                    }
+                }
+                combine(terms, word == "all", self.at)
+            }
+            _ => {
+                if word != "condition" {
+                    if let Some(child) = lookup(self.entries, word) {
+                        return scope.selection(child);
+                    }
+                }
+                Err(self.at.error(&format!("unknown selection {word}")))
+            }
+        }
+    }
+}
+
+fn fits(pattern: &str, name: &str) -> bool {
+    let Some((head, rest)) = pattern.split_once('*') else { return false; };
+    let Some(mut tail) = name.strip_prefix(head) else { return false; };
+    let mut parts = rest.split('*').peekable();
+    while let Some(piece) = parts.next() {
+        if parts.peek().is_none() {
+            return tail.ends_with(piece);
+        }
+        let Some(at) = tail.find(piece) else { return false; };
+        tail = &tail[at + piece.len()..];
+    }
+    false
+}

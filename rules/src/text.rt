@@ -1,0 +1,107 @@
+use sigma::Pattern;
+use super::fold::FOLDS;
+
+const MANY: u32 = 0x110001;
+const ONE: u32 = 0x110000;
+
+pub struct View {
+    pub name: String,
+    pub cased: bool,
+    pub windash: bool,
+}
+
+pub fn symbols(text: &str, cased: bool, windash: bool) -> Vec<u32> {
+    let mut out = Vec::with_capacity(text.len());
+    for ch in text.chars() {
+        out.push(symbol(ch, cased, windash));
+    }
+    out
+}
+
+fn symbol(ch: char, cased: bool, windash: bool) -> u32 {
+    let n = ch as u32;
+    if windash && matches!(n, 45 | 47 | 8211 | 8212 | 8213) {
+        return 45;
+    }
+    if cased {
+        return n;
+    }
+    if n < 128 {
+        return if n >= 65 && n <= 90 { n + 32 } else { n };
+    }
+
+    let mut lo = 0;
+    let mut hi = FOLDS.len();
+    while lo < hi {
+        let mid = (lo + hi) / 2;
+        let (start, end, step, target) = FOLDS[mid];
+        if n < start {
+            hi = mid;
+        } else if n > end {
+            lo = mid + 1;
+        } else {
+            return if (n - start) % step == 0 { target + (n - start) } else { n };
+        }
+    }
+    n
+}
+
+pub fn pattern(text: &str, cased: bool, windash: bool, left: bool, right: bool) -> Pattern {
+    let mut tokens = Vec::new();
+    if left {
+        tokens.push(MANY);
+    }
+    let mut slash = false;
+    for ch in text.chars() {
+        if slash {
+            slash = false;
+            if matches!(ch, '\\' | '*' | '?') {
+                tokens.push(symbol(ch, cased, windash));
+                continue;
+            }
+            tokens.push(92);
+        }
+        match ch {
+            '\\' => slash = true,
+            '?' => tokens.push(ONE),
+            '*' => star(&mut tokens),
+            _ => tokens.push(symbol(ch, cased, windash)),
+        }
+    }
+    if slash {
+        tokens.push(92);
+    }
+    if right {
+        star(&mut tokens);
+    }
+
+    let leading = tokens.starts_with(&[MANY]);
+    let trailing = tokens.ends_with(&[MANY]);
+    let start = if leading { 1 } else { 0 };
+    let end = if trailing && tokens.len() > start { tokens.len() - 1 } else { tokens.len() };
+    let middle = &tokens[start..end];
+    if middle.contains(&ONE) || middle.contains(&MANY) {
+        return Pattern::Wild(tokens);
+    }
+    match (leading, trailing) {
+        (true, true) => Pattern::Substring(middle.to_vec()),
+        (true, false) => Pattern::Suffix(middle.to_vec()),
+        (false, true) => Pattern::Prefix(middle.to_vec()),
+        (false, false) => Pattern::Literal(tokens),
+    }
+}
+
+fn star(tokens: &mut Vec<u32>) {
+    if !tokens.ends_with(&[MANY]) {
+        tokens.push(MANY);
+    }
+}
+
+pub fn integer(text: &str) -> Vec<u32> {
+    let mut value = vec![2u32];
+    let digits = if text == "-0" { "0" } else { text };
+    for byte in digits.bytes() {
+        value.push(byte as u32);
+    }
+    value
+}
