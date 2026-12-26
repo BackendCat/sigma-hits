@@ -7,7 +7,7 @@ Runs [Sigma](https://sigmahq.io) rules over Windows event logs on Linux or macOS
 [![Linux and macOS](https://img.shields.io/badge/platform-Linux%20%7C%20macOS-e9a93c)](#install)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
-Use [evtx](https://github.com/BackendCat/evtx) with [SigmaHQ's rules](https://github.com/SigmaHQ/sigma) or your own. New to event logs? Start with [Hayabusa](#compared-to), which finds more.
+Use [evtx](https://github.com/BackendCat/evtx) with [SigmaHQ's rules](https://github.com/SigmaHQ/sigma) or your own.
 
 ## Example
 
@@ -128,15 +128,14 @@ evtx --flat Logs | sigma-hits --windows --json sigma/rules/windows 2> rules.json
 ## Compared to
 
 On 85,063 public attack events, 0.3.0 and 0.2.0 gave the same 9,342 hits across those three folders.
-[Comparing just `rules/windows`](docs/meaning.md#raw-windows-rules) gave 8,375 hits.
+With channel filters off, Hayabusa 4.6.0 found 9,576 [Windows pairs](docs/meaning.md#raw-windows-rules) against 8,375 here.
 
-In the comparison below, the rules added in 0.2.0 gave 3,690 new hits over 0.1.0,
-counting each rule, record number and second once.
+Counting each rule, record number and second once across paths gave 3,690 new hits in 0.2.0.
 One rule, Metasploit SMB Authentication, accounts for 3,562.
 
 - **[Hayabusa](https://github.com/Yamato-Security/hayabusa)** adds correlations, event descriptions and a timeline. With the converted rules that it ships, it found all 3,690.
 - **[Chainsaw](https://github.com/WithSecureOpenSource/chainsaw)** also searches MFT and registry hives. With the mapping that it ships, it missed 64 of the 3,690, all on Security event 4688, which has other field names.
-- **[Zircolite](https://github.com/wagga40/Zircolite)** found all 3,690. It includes converted rules and reads auditd and Sysmon for Linux.
+- **[Zircolite](https://github.com/wagga40/Zircolite)** found all 3,690 on shared rule IDs. It also reads Linux logs.
 
 [How we compared the hits](docs/meaning.md#where-other-programs-answer-otherwise). Hayabusa counts rules whose log is present. This program also names the rules left without records.
 
