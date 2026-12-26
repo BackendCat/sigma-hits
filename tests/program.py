@@ -223,6 +223,10 @@ def windows():
     keys = [{"Channel": SYSMON, "EventID": 12, "EventType": kind} for kind in ("CreateKey", "DeleteKey", "DeleteValue")]
     routed("deleted keys", "{product: windows, category: registry_delete}", keys, [2, 3])
     routed("new keys", "{product: windows, category: registry_add}", keys, [1])
+    numbered = [{"Channel": SYSMON, "EventID": n} for n in range(1, 30)]
+    for name, wanted in [("network_connection", [3]), ("image_load", [7]), ("file_event", [11]), ("registry_set", [13]),
+                         ("registry_event", [12, 13, 14]), ("pipe_created", [17, 18]), ("dns_query", [22])]:
+        routed(name, "{product: windows, category: " + name + "}", numbered, wanted)
 
     defender = {"Channel": "Microsoft-Windows-Windows Defender/Operational", "EventID": 5007, "New Value": r"HKLM\x"}
     routed("spaces", "{product: windows, service: windefend}", [defender], [1], "NewValue|startswith: HKLM")

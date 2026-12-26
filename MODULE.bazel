@@ -1,4 +1,12 @@
-module(name = "sigma")
+"""Runs Sigma rules over log records, and says of each rule whether it could run at all, in Rattle."""
+
+module(
+    name = "sigma_hits",
+    version = "0.1.0",
+)
+
 bazel_dep(name = "rattle")
-local_path_override(module_name = "rattle", path = ".cache/upstream/rattle")
-bazel_dep(name = "matrix_client")
+local_path_override(
+    module_name = "rattle",
+    path = ".cache/upstream/rattle",  # .bazelrc has this path too.
+)

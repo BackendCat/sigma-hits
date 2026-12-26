@@ -1,0 +1,11 @@
+--- a/cli/src/report.rt
++++ b/cli/src/report.rt
+@@ -72,7 +72,7 @@
+ /// The status.
+ pub fn end(book: &Book, totals: &Totals) -> u8 {
+     let refused = if refused(book) > 0 { 1 } else { 0 };
+-    if !totals.whole || totals.bad_count > 0 || idle(book) { refused | 2 } else { refused }
++    if !totals.whole || totals.bad_count > 0 { refused | 2 } else { refused }
+ }
+ 
+ pub fn json(book: &Book, totals: &Totals, status: u8) -> String {

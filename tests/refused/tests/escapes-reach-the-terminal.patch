@@ -1,0 +1,11 @@
+--- a/cli/src/text.rt
++++ b/cli/src/text.rt
+@@ -10,7 +10,7 @@
+             break;
+         }
+         let n = ch as u32;
+-        let harmful = n < 32 || (n >= 127 && n < 160) || n == 0x61c || (n >= 0x200b && n <= 0x200f) ||
++        let harmful = n < 27 || (n >= 127 && n < 160) || n == 0x61c || (n >= 0x200b && n <= 0x200f) ||
+             (n >= 0x2028 && n <= 0x202e) || (n >= 0x2060 && n <= 0x206f) || n == 0xfeff || n >= 0xe0000;
+         out.push(if harmful { '?' } else { ch });
+         length += 1;

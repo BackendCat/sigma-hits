@@ -1,0 +1,11 @@
+--- a/grammar/src/lib.rt
++++ b/grammar/src/lib.rt
+@@ -386,7 +386,7 @@
+     ensures { result ≡ specs.seen keys.now key.now }
+ {
+     for k in keys {
+-        if k.len() == key.len() && k.starts_with(key) {
++        if k.len() != key.len() && k.starts_with(key) {
+             return true;
+         }
+     }

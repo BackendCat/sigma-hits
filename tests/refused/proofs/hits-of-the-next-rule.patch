@@ -1,0 +1,14 @@
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -226,10 +226,10 @@
+     let mut indices = Vec::new();
+     let mut index = 0;
+     for &hit in answers {
++        index += 1;
+         if hit {
+             indices.push(index);
+         }
+-        index += 1;
+     }
+     indices
+ }

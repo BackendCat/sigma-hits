@@ -1,0 +1,11 @@
+--- a/cli/src/book.rt
++++ b/cli/src/book.rt
+@@ -128,7 +128,7 @@
+     }
+ 
+     fn visit(&mut self, path: &str, depth: usize) -> Result<(), &'static str> {
+-        let meta = fs::symlink_metadata(path).map_err(|_| "missing or unreadable path")?;
++        let meta = fs::metadata(path).map_err(|_| "missing or unreadable path")?;
+         if meta.is_symlink() {
+             return Err("symbolic link");
+         }

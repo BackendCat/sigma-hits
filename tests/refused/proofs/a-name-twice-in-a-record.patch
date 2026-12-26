@@ -1,0 +1,11 @@
+--- a/strict/src/lib.rt
++++ b/strict/src/lib.rt
+@@ -11,7 +11,7 @@
+     ensures { result ≡ specs.fresh key.now (members fields.now) }
+ {
+     for (name, _) in fields {
+-        if name.len() == key.len() && name.as_bytes().starts_with(key) {
++        if name.len() != key.len() && name.as_bytes().starts_with(key) {
+             return false;
+         }
+     }

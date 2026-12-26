@@ -1,0 +1,11 @@
+--- a/cli/src/windows.rt
++++ b/cli/src/windows.rt
+@@ -38,7 +38,7 @@
+     Category { name: "registry_event", ids: &["12", "13", "14"], channels: &[SYSMON] },
+     Category { name: "registry_add", ids: &["12"], channels: &[SYSMON] },
+     Category { name: "registry_delete", ids: &["12"], channels: &[SYSMON] },
+-    Category { name: "registry_set", ids: &["13"], channels: &[SYSMON] },
++    Category { name: "registry_set", ids: &["14"], channels: &[SYSMON] },
+     Category { name: "registry_rename", ids: &["14"], channels: &[SYSMON] },
+     Category { name: "create_stream_hash", ids: &["15"], channels: &[SYSMON] },
+     Category { name: "pipe_created", ids: &["17", "18"], channels: &[SYSMON] },

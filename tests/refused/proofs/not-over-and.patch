@@ -1,0 +1,11 @@
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -120,7 +120,7 @@
+         Rule::Both(a, b) => {
+             let left = Box::new(compile(*a, flip));
+             let right = Box::new(compile(*b, flip));
+-            if flip { Plan::Disjoin(left, right) } else { Plan::Conjoin(left, right) }
++            Plan::Conjoin(left, right)
+         }
+         Rule::Either(a, b) => {
+             let left = Box::new(compile(*a, flip));

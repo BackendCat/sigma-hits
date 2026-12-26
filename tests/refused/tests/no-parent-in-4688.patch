@@ -1,0 +1,11 @@
+--- a/cli/src/windows.rt
++++ b/cli/src/windows.rt
+@@ -358,7 +358,7 @@
+             };
+             let name = match name.as_str() {
+                 "NewProcessName" => "Image",
+-                "ParentProcessName" => "ParentImage",
++                "ParentProcessName" => "ParentProcessName",
+                 "MandatoryLabel" => "IntegrityLevel",
+                 "SubjectLogonId" => "LogonId",
+                 "ProcessId" => continue,

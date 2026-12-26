@@ -1,0 +1,11 @@
+--- a/cli/src/report.rt
++++ b/cli/src/report.rt
+@@ -17,7 +17,7 @@
+             let group = &book.groups[*group];
+             if group.records == 0 {
+                 Fate::NoRecord
+-            } else if could(&group.plans[*at], &group.spans).0 {
++            } else if could(&group.plans[*at], &group.spans).0 || true {
+                 Fate::Ran
+             } else {
+                 Fate::CouldNotHit

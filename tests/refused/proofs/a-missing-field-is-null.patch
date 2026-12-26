@@ -1,0 +1,11 @@
+--- a/projection/src/lib.rt
++++ b/projection/src/lib.rt
+@@ -113,7 +113,7 @@
+     ensures { result ≡ specs.cell (find.seen value) }
+ {
+     match value {
+-        None => Cell::Absent,
++        None => Cell::Literal(vec![0]),
+         Some(Json::String(s)) => Cell::Text(s.clone()),
+         Some(Json::Number(n)) => Cell::Literal(integer(n.as_str())),
+         Some(Json::Null) => Cell::Literal(vec![0]),

@@ -1,0 +1,11 @@
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -8,7 +8,7 @@
+     ensures { result ≡ specs.cell token ch consuming left above diagonal }
+ {
+     if token == 1114113 {
+-        return left || above;
++        return above;
+     }
+     consuming && diagonal && (token == 1114112 || token == ch)
+ }

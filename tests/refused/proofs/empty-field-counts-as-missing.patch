@@ -1,0 +1,12 @@
+--- a/src/lib.rt
++++ b/src/lib.rt
+@@ -184,7 +184,8 @@
+     match test {
+         Probe::Presence(k) => match span(spans, *k) {
+             Span::Never => (false, true),
+-            Span::Blank | Span::Any => (true, true),
++            Span::Blank => (false, true),
++            Span::Any => (true, true),
+         },
+         Probe::Is(k, _) => match span(spans, *k) {
+             Span::Never | Span::Blank => (false, true),
