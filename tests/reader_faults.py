@@ -57,7 +57,9 @@ def run(scratch):
             test = subprocess.run([sys.executable, ROOT / "tests/reader_cases.py", scratch, cli],
                                   capture_output=True, text=True, timeout=60)
             assert test.returncode == 1 and "AssertionError" in test.stderr, (name, test.stderr)
-            print("test rejected", name, test.stderr.splitlines()[-1][:140])
+            case = {"missing": "comments", "ambiguous": "ambiguous no"}.get(name, name)
+            assert case in test.stderr.splitlines()[-1], (name, test.stderr)
+            print("test rejected", name, case)
         caught += 1
     print("caught", caught)
 

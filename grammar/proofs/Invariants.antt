@@ -88,4 +88,3 @@ abbrev pub read {𝓁} : read-given {𝓁, _}
 read = record {
   loop-x = λ now. lines now.x-iterator now.state now.raw now.l now.c ≡ document now.text.now;
 }
-

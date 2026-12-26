@@ -3,7 +3,7 @@ from RattleGenerated.Prelude use
     ◌&&◌, ◌+◌, ◌-◌, ◌*◌, ◌∷◌, ◌≡◌, ◌++◌, ◌||◌
 from Rattle.grammar.types use
     Reason, Anchor, Alias, Tag, Directive, Indicator, Empty, Escape, Unclosed,
-    Unicode, Merge, Duplicate, Many, Depth, Indent, Colon, Extra, Separator,
+    Unicode, Merge, Duplicate, Many, Depth, Indent, Colon, Extra,
     Flow, Header, End, Tab, Control, Lex, Begin, Bare, Quoted, Doubled, Backslash,
     Digits, Token, Invalid, Event, Open, Key, Leaf, Close, Frame, Root, BlockMap,
     BlockList, FlowMap, FlowList, Mode, Start, Need, Next, Ended, Prose,
@@ -604,4 +604,3 @@ lines (x ∷ xs) state raw l c =
 
 abbrev pub document : List ℕ → Answer
 document text = lines text (Work Root [] Start) [] 1 1
-

@@ -74,7 +74,6 @@ fn reason(e: Reason) -> &'static str {
         Reason::Indent => "unexpected indentation",
         Reason::Colon => "expected a key and separated colon",
         Reason::Extra => "trailing YAML content",
-        Reason::Separator => "missing separator",
         Reason::Flow => "invalid flow collection",
         Reason::Header => "invalid YAML header",
         Reason::End => "content after document end",

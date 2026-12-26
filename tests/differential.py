@@ -84,7 +84,7 @@ def compare(paths, sample=None):
                     total += 1
                     occ = actual["occurrence"]
                     hits.add(occ)
-                    assert actual == current, (actual, current)
+                    assert json.dumps(actual, sort_keys=True) == json.dumps(current, sort_keys=True), (actual, current)
                     current = next(wanted, None)
                 assert current is None, current
                 assert run.wait(timeout=30) == 1

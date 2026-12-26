@@ -19,7 +19,6 @@ pub enum Reason {
     Indent,
     Colon,
     Extra,
-    Separator,
     Flow,
     Header,
     End,
@@ -1207,4 +1206,3 @@ pub fn read(text: &[u32]) -> Answer
     }
     answer(state, l, c)
 }
-
