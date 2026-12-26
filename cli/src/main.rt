@@ -13,6 +13,7 @@ mod windows;
 use book::{Book, Mode};
 use record::Seen;
 use rules::Log;
+use std::collections::BTreeMap;
 use std::{env, io};
 use text::{quote, shown};
 
@@ -20,6 +21,9 @@ const VERSION: &str = "0.2.0";
 
 /// For one rule file, and for one line of records.
 const LIMIT: usize = 4 * 1024 * 1024;
+
+/// Hits of one record that wait to be written.
+const HELD: usize = 1024 * 1024;
 
 const HELP: &str = "\
 Runs Sigma rules over log records, and says of each rule whether it could run at all.
@@ -53,6 +57,8 @@ pub struct Totals {
     pub last: String,
     /// Windows events for which there is no rule, by channel.
     pub unasked: Vec<(String, usize)>,
+    /// Where each channel stands in `unasked`. A log can name a new one in every record.
+    places: BTreeMap<String, usize>,
     /// Events that the program in front marked, since it could not give them whole.
     pub partial: usize,
     /// Events that it found outside the log's own list.
@@ -127,7 +133,7 @@ fn main() -> u8 {
     }
     let mut totals = Totals {
         lines: 0, bad: Vec::new(), bad_count: 0, first: String::new(), last: String::new(),
-        unasked: Vec::new(), partial: 0, hidden: 0, whole: false, runs,
+        unasked: Vec::new(), places: BTreeMap::new(), partial: 0, hidden: 0, whole: false, runs,
     };
     totals.whole = stream(&mut book, &mut totals, json).is_some();
     let end = report::end(&book, &totals);
@@ -237,10 +243,12 @@ fn process(book: &mut Book, totals: &mut Totals, json: bool, raw: &[u8], oversiz
         totals.hidden += 1;
     }
     if let Some(channel) = &seen.unasked {
-        match totals.unasked.iter_mut().find(|(name, _)| name == channel) {
-            Some((_, count)) => *count += 1,
-            None => totals.unasked.push((channel.clone(), 1)),
+        let next = totals.unasked.len();
+        let place = *totals.places.entry(channel.clone()).or_insert(next);
+        if place == next {
+            totals.unasked.push((channel.clone(), 0));
         }
+        totals.unasked[place].1 += 1;
     }
     let mut out = Vec::new();
     for &index in &seen.hits {
@@ -263,6 +271,11 @@ fn process(book: &mut Book, totals: &mut Totals, json: bool, raw: &[u8], oversiz
             out.extend_from_slice(format!("{{\"kind\":\"hit\",{},\"line\":{line},\"record\":", rule.json(index + 1)).as_bytes());
             out.extend_from_slice(raw);
             out.extend_from_slice(b"}\n");
+            // One record of 4 MiB can fulfil every rule.
+            if out.len() > HELD {
+                write(1, &out)?;
+                out.clear();
+            }
         }
     }
     write(1, &out)

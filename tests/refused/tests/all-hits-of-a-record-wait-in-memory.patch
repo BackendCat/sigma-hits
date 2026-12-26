@@ -1,0 +1,11 @@
+--- a/cli/src/main.rt
++++ b/cli/src/main.rt
+@@ -272,7 +272,7 @@
+             out.extend_from_slice(raw);
+             out.extend_from_slice(b"}\n");
+             // One record of 4 MiB can fulfil every rule.
+-            if out.len() > HELD {
++            if out.len() > HELD << 20 {
+                 write(1, &out)?;
+                 out.clear();
+             }

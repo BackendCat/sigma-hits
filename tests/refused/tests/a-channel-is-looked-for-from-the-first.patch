@@ -1,0 +1,12 @@
+--- a/cli/src/main.rt
++++ b/cli/src/main.rt
+@@ -244,7 +244,8 @@
+     }
+     if let Some(channel) = &seen.unasked {
+         let next = totals.unasked.len();
+-        let place = *totals.places.entry(channel.clone()).or_insert(next);
++        let place = totals.unasked.iter().position(|(name, _)| name == channel).unwrap_or(next);
++        totals.places.insert(channel.clone(), place);
+         if place == next {
+             totals.unasked.push((channel.clone(), 0));
+         }

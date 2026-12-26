@@ -1,0 +1,11 @@
+--- a/cli/src/main.rt
++++ b/cli/src/main.rt
+@@ -248,7 +248,7 @@
+         if place == next {
+             totals.unasked.push((channel.clone(), 0));
+         }
+-        totals.unasked[place].1 += 1;
++        totals.unasked.last_mut().unwrap().1 += 1;
+     }
+     let mut out = Vec::new();
+     for &index in &seen.hits {

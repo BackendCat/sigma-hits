@@ -1,0 +1,10 @@
+--- a/cli/src/main.rt
++++ b/cli/src/main.rt
+@@ -274,7 +274,6 @@
+             // One record of 4 MiB can fulfil every rule.
+             if out.len() > HELD {
+                 write(1, &out)?;
+-                out.clear();
+             }
+         }
+     }

@@ -10,6 +10,7 @@ import os
 import pathlib
 import random
 import re
+import resource
 import subprocess
 import tempfile
 
@@ -576,6 +577,34 @@ def report():
     equal("report: no hit", (quiet.returncode, b"No rule hit. That a rule didn't hit doesn't mean" in quiet.stdout), (0, True))
 
 
-for part in (reading, meaning, expressions, random_expressions, refused, seam, widths, windows, could, logs, files, streams, report):
+def cost():
+    """What a log of a stranger can cost: a new channel in each record, and a long record that fulfils many rules."""
+    path = folder({"r.yml": field("F: x", log="{product: windows, service: security}")})
+    channels = [f"C{i}" for i in range(60000)] + ["C7", "C59999"]
+    lines = b"".join(b'{"Channel":"%s"}\n' % name.encode() for name in channels)
+    before = resource.getrusage(resource.RUSAGE_CHILDREN).ru_utime
+    done = call(["--windows", "--json", path], lines + end(len(channels)))
+    took = resource.getrusage(resource.RUSAGE_CHILDREN).ru_utime - before
+    counts = [(row["channel"], row["records"]) for row in map(json.loads, done.stderr.splitlines()) if row["kind"] == "no_rule"]
+    equal("many channels", counts == [(name, 1 + (name in channels[-2:])) for name in channels[:-2]], True)
+    # It takes 0.1 s. A search from the first channel each time took 2.
+    equal("many channels in a second", took < 1, True)
+
+    # All hits together are 900 MB.
+    path = folder({"r.yml": "---\n".join(field("F: x") for _ in range(300))})
+    raw = b'{"F":"x","G":"' + b"y" * 3000000 + b'"}'
+    with subprocess.Popen([PROGRAM, "--any-log", "--json", path], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL) as child:
+        resource.prlimit(child.pid, resource.RLIMIT_AS, (300 << 20, 300 << 20))
+        child.stdin.write(raw + b"\n")
+        child.stdin.close()
+        hits = 0
+        for hit in child.stdout:
+            hits += 1
+            equal("a held hit", hit.endswith(b'"record":' + raw + b"}\n") and b'"rule":%d,' % hits in hit, True)
+    equal("many hits of one record in 300 MiB", (hits, child.returncode), (300, 0))
+
+
+for part in (reading, meaning, expressions, random_expressions, refused, seam, widths, windows, could, logs, files, streams, report, cost):
     part()
 print(checks, "checks of the program")
