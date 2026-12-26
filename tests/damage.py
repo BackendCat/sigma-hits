@@ -1,0 +1,121 @@
+"""Damages rules and records, and compares what is still read with PyYAML and Python's json.
+
+Usage: damage.py TREE PROGRAM RULES... TREE is what Bazel builds for //tests/tree. A damaged rule may be refused,
+but never read in another way than PyYAML does. A damaged record is read if and only if Python reads it.
+"""
+
+import json
+import pathlib
+import random
+import subprocess
+import sys
+import tempfile
+
+import yaml
+
+from trees import encode
+
+ROUNDS = 6
+chance = random.Random(1)
+tree, program, *roots = sys.argv[1:]
+
+
+def damaged(data):
+    data = bytearray(data)
+    for _ in range(chance.randint(1, 3)):
+        at = chance.randrange(len(data))
+        what = chance.randrange(6)
+        if what == 0:
+            data[at] = chance.choice(b"'\"#:-|>*&!%@`{}[],?\\ \n\t~0x\x00\xe2")
+        elif what == 1:
+            del data[at : at + chance.randint(1, 9)]
+        elif what == 2:
+            data[at:at] = chance.choice([b" ", b"  ", b"\n", b"''", b'"', b": ", b" #", b"- ", b"\\", b"\r\n", b"\xc2\x85", b"---\n"])
+        elif what == 3:
+            other = chance.randrange(len(data))
+            data[at:at] = data[other : other + chance.randint(1, 40)]
+        elif what == 4:
+            del data[at:]
+        else:
+            data[at] ^= 1 << chance.randrange(8)
+        if not data:
+            data = bytearray(b"a: b\n")
+    return bytes(data)
+
+
+def keep(data, why):
+    with tempfile.NamedTemporaryFile(suffix=".yml", delete=False) as file:
+        file.write(data)
+    sys.exit(f"{file.name}: {why}")
+
+
+def rules():
+    good = [path.read_bytes() for root in roots for path in sorted(pathlib.Path(root).rglob("*.yml"))]
+    read = refused = tabs = 0
+    with tempfile.TemporaryDirectory() as folder:
+        for data in good * ROUNDS:
+            data = damaged(data).replace(b"\r\n", b"\n").replace(b"\r", b"\n")  # As the program does before it reads.
+            path = pathlib.Path(folder) / "rule.yml"
+            path.write_bytes(data)
+            done = subprocess.run([tree, path], capture_output=True, timeout=60)
+            if done.returncode or done.stdout.startswith(b"!"):
+                refused += 1
+                continue
+            try:
+                expected = encode(yaml.compose(data, Loader=yaml.CBaseLoader))
+            except yaml.YAMLError as error:
+                if b"\t" not in data:
+                    keep(data, f"PyYAML refuses it: {error}")
+                tabs += 1  # YAML 1.2 lets a tab stand between the indentation and a text. PyYAML doesn't.
+                continue
+            if done.stdout != expected:
+                keep(data, "PyYAML reads it in another way")
+            read += 1
+    print(f"damaged rules: {read} read as PyYAML reads them, {refused} refused, {tabs} with a tab that PyYAML refuses")
+
+
+def fields(pairs):
+    names = [name for name, _ in pairs]
+    if len(names) != len(set(names)):
+        raise ValueError("a name twice")
+    return dict(pairs)
+
+
+def refuse(number):
+    raise ValueError(number)
+
+
+def flat(line):
+    """What a record may be, by Python's reader: flat, and without fractions. None if it isn't one."""
+    try:
+        record = json.loads(line.decode(), object_pairs_hook=fields, parse_constant=refuse, parse_float=refuse)
+    except (ValueError, RecursionError):
+        return None
+    if not isinstance(record, dict) or any(isinstance(value, (dict, list)) for value in record.values()):
+        return None
+    return record
+
+
+def records():
+    good = [json.dumps({"EventID": n, "Image": "C:\\a\u00e9\"\n", "A b": None, "x": True, "n": -15}, ensure_ascii=n % 2 == 0).encode()
+            for n in range(200)]
+    lines = [damaged(line).replace(b"\n", b"") for line in good * 200]
+    with tempfile.NamedTemporaryFile("w", suffix=".yml") as rule:
+        rule.write("title: T\nlogsource: {product: test}\ndetection:\n  a:\n    Image|exists: true\n  condition: a or not a\n")
+        rule.flush()
+        done = subprocess.run([program, "--any-log", "--json", rule.name], input=b"\n".join(lines) + b"\n", capture_output=True)
+    hits = {hit["line"]: hit["record"] for hit in map(json.loads, done.stdout.split(b"\n")[:-1])}
+    read = 0
+    for number, line in enumerate(lines, 1):
+        wanted = flat(line)
+        if number in hits:
+            if hits[number] != wanted:
+                sys.exit(f"a damaged record is read in another way: {line!r}")
+            read += 1
+        elif wanted is not None:
+            sys.exit(f"refused, though Python reads it: {line!r}")
+    print(f"damaged records: {read} read as Python reads them, {len(lines) - read} refused by both")
+
+
+records()
+rules()
