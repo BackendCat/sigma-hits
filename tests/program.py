@@ -666,6 +666,14 @@ def files():
     source = ("\ufeff---\r" + (field("F: 1") + "---\n" + field("F: 2")).replace("\n", "\r"))
     equal("line ends", [hit["rule"] for hit in run(source, b'{"F":2}')[1]], [2])
 
+    missing = "title: First\nlogsource: {product: test}\ndetection:\n  s: {F: x}\n  condition:"
+    for suffix in ("", "\n", "\n---\n" + field("F: x")):
+        row = run(missing + suffix, b'{"F":"x"}\n')[2][0]
+        equal("missing condition", (row["line"], row["column"]), (5, 3))
+    for title, column in (("", 1), (" ''", 8), (' ""', 8)):
+        row = run("title:" + title + "\n# note\n" + field("F: x").split("\n", 1)[1], b"{}\n")[2][0]
+        equal("empty title", (row["line"], row["column"]), (1, column))
+
 
 def streams():
     status, hits, _, account = run(field("F: 1"), b'{"F":1}\n' * 257 + b'[]\n{"F":1}')

@@ -139,7 +139,13 @@ impl Reader {
                     let Some(Event::Key(line, col, w)) = self.events.pop() else { return Err(invalid); };
                     let at = self.at(line, col);
                     let key = string(w, at)?;
-                    let value = self.node(depth + 1)?;
+                    let mut value = self.node(depth + 1)?;
+                    // An omitted value has no token. Its lookahead can belong to the next rule.
+                    if let Kind::Plain(s) = &value.kind {
+                        if s.is_empty() {
+                            value.at = at;
+                        }
+                    }
                     entries.push(Entry { at, key, value });
                 }
                 if !matches!(self.events.pop(), Some(Event::Close)) {
