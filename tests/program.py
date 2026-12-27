@@ -694,7 +694,28 @@ def streams():
     equal("nothing to read", (done.returncode, b"There was no record" in done.stdout), (2, True))
     done = call(["--windows", path], b'{"F":"x"}\n' + end(1))
     equal("no rule for it", (done.returncode, b"No rule here could run on these records" in done.stdout), (2, True))
+    for mode in (["--any-log"], ["--log", "product=test"]):
+        done = call([*mode, path], b'{"F":"z"}\n{"F":')
+        equal("unreadable record " + mode[0], (done.returncode, b"No rule hit." in done.stdout), (2, False))
+    general = folder({"r.yml": field("F: x", log="{product: windows}")})
+    data = b'{"F":"x","Channel":"System"}\n' + end(1)
+    done = call(["--windows", general], data)
+    equal("a general rule still sees it",
+          (b"Records with no log-specific rule: 1" in done.stdout, b"Hits by level: 1 high" in done.stdout), (True, True))
+    command = [PROGRAM, "--windows", "--json", general]
+    descriptor = os.open(general, os.O_RDONLY)
+    try:
+        done = subprocess.run(command, stdin=descriptor, capture_output=True)
+    finally:
+        os.close(descriptor)
+    summary = json.loads(done.stderr.splitlines()[-1])
+    equal("read error before EOF", (done.returncode, summary.get("io_error"), b"evtx_error" in done.stderr),
+          (2, "input read failed", False))
     with open("/dev/full", "wb") as full:
+        done = subprocess.run(command, input=data, stdout=full, stderr=subprocess.PIPE)
+        summary = json.loads(done.stderr.splitlines()[-1])
+        equal("full disk before end line", (done.returncode, summary["complete"], summary["hits"],
+              b"evtx_error" in done.stderr, "output" in summary.get("io_error", "")), (2, False, 1, False, True))
         for flag in ("--help", "-h", "--version"):
             equal("full disk " + flag, subprocess.run([PROGRAM, flag], stdout=full).returncode, 2)
         for more in ([], ["--json"]):
@@ -727,7 +748,7 @@ def report():
                    "NOT read: line 4: ", "Rules: 6\n  2 ran", "1 had NO RECORD of their log here, 1 of them critical or high\n"
                    "        1  windows/system: System\n", "1 COULD NOT HIT", "        1  G\n", "1 REFUSED, which did not run",
                    "        1  regular expression at byte 1: missing closing parenthesis\n", "1 not for Windows", "        1  linux\n",
-                   "Records from logs that no rule here is for: 1\n        1  Setup\n"):
+                   "Records with no log-specific rule: 1\n        1  Setup\n"):
         equal("report: " + wanted + "in\n" + text, wanted in text, True)
     equal("report: the worst first", text.index("Worse") < text.index("Bad?"), True)
     quiet = call(["--windows", folder({"r.yml": field("F: nothing", log=log)})], lines[: lines.index(b"\n") + 1] + end(1))

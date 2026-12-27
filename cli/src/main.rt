@@ -66,13 +66,13 @@ pub struct Totals {
     pub partial: usize,
     /// Events that it found outside the log's own list.
     pub hidden: usize,
-    pub whole: bool,
+    pub io_error: Option<&'static str>,
     pub runs: Option<evtx::Runs>,
 }
 
 impl Totals {
     fn complete(&self) -> bool {
-        self.whole && self.runs.as_ref().map_or(true, |runs| runs.complete())
+        self.io_error.is_none() && self.runs.as_ref().map_or(true, |runs| runs.complete())
     }
 
     fn input_error(&self) -> bool {
@@ -148,9 +148,9 @@ fn main() -> u8 {
     }
     let mut totals = Totals {
         lines: 0, bad: Vec::new(), bad_count: 0, first: String::new(), last: String::new(),
-        unasked: Vec::new(), places: BTreeMap::new(), partial: 0, hidden: 0, whole: false, runs,
+        unasked: Vec::new(), places: BTreeMap::new(), partial: 0, hidden: 0, io_error: None, runs,
     };
-    totals.whole = stream(&mut book, &mut totals, json).is_some();
+    totals.io_error = stream(&mut book, &mut totals, json).err();
     let end = report::end(&book, &totals);
     let said = if json { write(2, report::json(&book, &totals, end).as_bytes()) } else {
         write(1, report::text(&book, &totals).as_bytes())
@@ -181,18 +181,19 @@ fn log(given: &str) -> Option<Log> {
     Some(log)
 }
 
-/// None if the input or the output failed before the end.
-fn stream(book: &mut Book, totals: &mut Totals, json: bool) -> Option<()> {
+/// If output fails we stop reading, so the next evtx end may still be in the input.
+fn stream(book: &mut Book, totals: &mut Totals, json: bool) -> Result<(), &'static str> {
+    const WRITE: &str = "output write failed. Not all hits may have been written";
     let mut buf = [0u8; 65536];
     let mut line = Vec::new();
     let mut oversized = false;
     loop {
-        let n = io::read(0, &mut buf).ok()?;
+        let n = io::read(0, &mut buf).map_err(|_| "input read failed")?;
         if n == 0 {
             if oversized || !line.is_empty() {
-                process(book, totals, json, &line, oversized, false)?;
+                process(book, totals, json, &line, oversized, false).ok_or(WRITE)?;
             }
-            return Some(());
+            return Ok(());
         }
         let mut start = 0;
         for i in 0..n {
@@ -201,7 +202,7 @@ fn stream(book: &mut Book, totals: &mut Totals, json: bool) -> Option<()> {
                 if !oversized {
                     line.extend_from_slice(&buf[start..i]);
                 }
-                process(book, totals, json, &line, oversized, true)?;
+                process(book, totals, json, &line, oversized, true).ok_or(WRITE)?;
                 line.clear();
                 oversized = false;
                 start = i + 1;

@@ -60,8 +60,8 @@ impl Runs {
         self.parts.complete() && self.failures.is_empty()
     }
 
-    pub fn early(&self) -> Option<&str> {
-        if self.parts.complete() {
+    pub fn early(&self, reached_end: bool) -> Option<&str> {
+        if self.parts.complete() || (!reached_end && self.problem.is_none()) {
             None
         } else {
             Some(self.problem.as_deref().unwrap_or("missing evtx end line"))

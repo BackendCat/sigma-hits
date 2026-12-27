@@ -81,7 +81,7 @@ pub fn json(book: &Book, totals: &Totals, status: u8) -> String {
     let mut out = String::new();
     let mut extra = String::new();
     if let Some(runs) = &totals.runs {
-        if let Some(why) = runs.early() {
+        if let Some(why) = runs.early(totals.io_error.is_none()) {
             let reason = quote(&format!("{EARLY} {why}"));
             out.push_str(&format!("{{\"kind\":\"evtx_error\",\"reason\":{reason}}}\n"));
         }
@@ -90,6 +90,9 @@ pub fn json(book: &Book, totals: &Totals, status: u8) -> String {
             out.push_str(&format!("{{\"kind\":\"evtx_error\",\"line\":{line},\"status\":{code},\"reason\":{reason}}}\n"));
         }
         extra = format!(",\"end_lines\":{}", runs.ends);
+    }
+    if let Some(reason) = totals.io_error {
+        extra.push_str(&format!(",\"io_error\":{}", quote(reason)));
     }
     let fates = fates(book);
     let mut hits = 0;
@@ -151,7 +154,7 @@ pub fn text(book: &Book, totals: &Totals) -> String {
     let mut read = totals.lines - totals.bad_count;
     if let Some(runs) = &totals.runs {
         read -= runs.ends;
-        if let Some(why) = runs.early() {
+        if let Some(why) = runs.early(totals.io_error.is_none()) {
             out.push_str(&format!("{EARLY} ({why})\n"));
         }
         for &(code, line) in &runs.failures {
@@ -198,8 +201,8 @@ pub fn text(book: &Book, totals: &Totals) -> String {
             "        Somebody may have removed it. evtx --account names each one"
         ));
     }
-    if !totals.whole {
-        out.push_str("  STOPPED before the end: reading or writing failed\n");
+    if let Some(reason) = totals.io_error {
+        out.push_str(&format!("  STOPPED before the end: {reason}\n"));
     }
 
     out.push_str(&format!("\nRules: {}\n", book.rules.len()));
@@ -217,9 +220,7 @@ pub fn text(book: &Book, totals: &Totals) -> String {
     } else if idle(book) {
         out.push_str("No rule here could run on these records, so nothing was checked.\n");
     } else {
-        // A correct end count can include damaged or unreadable events.
-        let incomplete = totals.runs.is_some() && totals.input_error();
-        if hit.is_empty() && !incomplete {
+        if hit.is_empty() && !totals.input_error() {
             out.push_str("No rule hit. ");
         }
         out.push_str("That a rule didn't hit doesn't mean that nothing happened: only the rules that ran were looked for,\n");
@@ -368,7 +369,7 @@ fn unasked_text(out: &mut String, totals: &Totals) {
     for (_, count) in &channels {
         all += count;
     }
-    out.push_str(&format!("\nRecords from logs that no rule here is for: {all}\n"));
+    out.push_str(&format!("\nRecords with no log-specific rule: {all}\n"));
     let mut rest = 0;
     for i in 0..channels.len() {
         let (name, count) = &channels[i];

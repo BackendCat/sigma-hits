@@ -72,6 +72,7 @@ A field in `missing` with fate `ran` can mean that a filter of the rule does not
 
 `lines` and hit locations count physical lines. With `--windows`, `end_lines` counts lines recognized by the reserved name, including invalid ends.
 Subtract `end_lines` and `record_errors` from `lines` for the number of events read.
+If a read or write stops the stream, `summary.io_error` gives the reason. The hit count includes matches whose output failed.
 Check `status` too. A complete stream can still contain records that sigma-hits refused.
 
 ## Records from elsewhere
