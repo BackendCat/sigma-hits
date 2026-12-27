@@ -36,13 +36,14 @@ pub struct Rule {
     pub hits: Hits,
 }
 
-/// Times are as in the records, and empty where these have none.
+/// UTC times for the report, empty if none of the hits has a usable date.
 pub struct Hits {
     pub count: usize,
     /// How many of them evtx marked as broken. Version 0.1.0 marked the hidden ones so too.
     pub partial: usize,
     /// How many of them evtx found outside the log's own list of events.
     pub hidden: usize,
+    pub undated: usize,
     pub first: String,
     pub last: String,
     /// Where the first one is, for a person.
@@ -77,7 +78,7 @@ impl Rule {
         Rule {
             place: String::from(place), id: String::new(), title: String::new(), author: String::new(),
             level: Level::Unset, log: String::new(), state: State::Other,
-            hits: Hits { count: 0, partial: 0, hidden: 0, first: String::new(), last: String::new(), at: String::new() },
+            hits: Hits { count: 0, undated: 0, partial: 0, hidden: 0, first: String::new(), last: String::new(), at: String::new() },
         }
     }
 

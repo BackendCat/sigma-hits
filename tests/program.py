@@ -755,6 +755,31 @@ def report():
     equal("report: no hit", (quiet.returncode, b"No rule hit. That a rule didn't hit doesn't mean" in quiet.stdout), (0, True))
 
 
+def dates():
+    path = folder({"r.yml": field("F: x", log="{product: windows}")})
+
+    def check(times, first, span, missing=0):
+        events = [{"F": "x", **({"TimeCreated_SystemTime": t} if t else {})} for t in times]
+        data = b"".join(json.dumps(e).encode() + b"\n" for e in events) + end(len(events))
+        done = call(["--windows", path], data)
+        text = done.stdout.decode()
+        label = "first dated" if 0 < missing < len(times) else "first"
+        equal(f"dates {times}", (done.returncode, f"{label}: line {first}\n" in text,
+              f"Without a usable time: {missing}" in text), (0, True, missing > 0))
+        equal(f"interval {times}", f"{span} UTC" in text if span else " UTC" not in text, True)
+        raw = call(["--windows", "--json", path], data)
+        equal("dates preserved", [json.loads(row)["record"] for row in raw.stdout.splitlines()], events)
+
+    check(["2026-01-01T11:00:00+02:00", "2026-01-01T10:00:00Z"], 1, "2026-01-01 09:00:00 to 2026-01-01 10:00:00")
+    check(["2026-01-01T00:05:00+00:30", None, "2025-12-31T23:47:00-01:30"], 1,
+          "2025-12-31 23:35:00 to 2026-01-01 01:17:00", 1)
+    check([None, "2024-03-01T00:00:00+01:00"], 2, "2024-02-29 23:00:00 to 2024-02-29 23:00:00", 1)
+    check(["2025-02-29T00:00:00Z", "bad", None, "2026-01-01T11:00:00+14:01"], 1, None, 4)
+    for earlier, later in [("", ".5"), (".2", ".25"), (".100", ".1"), (".0000001", ".0000002")]:
+        check(["2026-01-01T12:30:00" + f + "Z" for f in (earlier, later)], 1,
+              "2026-01-01 12:30:00 to 2026-01-01 12:30:00")
+
+
 def cost():
     """What a log of a stranger can cost: a new channel in each record, and a long record that fulfils many rules."""
     path = folder({"r.yml": field("F: x", log="{product: windows, service: security}")})
@@ -791,6 +816,6 @@ def cost():
     equal("many hits of one record in 300 MiB", (hits, child.returncode), (300, 0))
 
 
-for part in (reading, meaning, expressions, random_expressions, refused, seam, widths, windows, kernel_file, trace_values, authors, could, logs, files, streams, report, cost):
+for part in (reading, meaning, expressions, random_expressions, refused, seam, widths, windows, kernel_file, trace_values, authors, could, logs, files, streams, report, dates, cost):
     part()
 print(checks, "checks of the program")

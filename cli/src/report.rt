@@ -164,7 +164,11 @@ pub fn text(book: &Book, totals: &Totals) -> String {
     let mut hit = Vec::new();
     for which in LEVELS {
         let mut rules: Vec<&Rule> = book.rules.iter().filter(|r| r.level == which && r.hits.count > 0).collect();
-        rules.sort_by(|a, b| a.hits.first.cmp(&b.hits.first));
+        rules.sort_by(|a, b| match (a.hits.first.is_empty(), b.hits.first.is_empty()) {
+            (true, false) => std::cmp::Ordering::Greater,
+            (false, true) => std::cmp::Ordering::Less,
+            _ => a.hits.first.cmp(&b.hits.first),
+        });
         if !rules.is_empty() {
             hit.push(format!("{} {}", rules.len(), level(which)));
         }
@@ -181,6 +185,9 @@ pub fn text(book: &Book, totals: &Totals) -> String {
         out.push_str(&format!(", {} to {} UTC", moment(&totals.first), moment(&totals.last)));
     }
     out.push('\n');
+    if totals.undated > 0 {
+        out.push_str(&format!("  Without a usable time: {}\n", totals.undated));
+    }
     for (line, reason) in &totals.bad {
         out.push_str(&format!("  NOT read: line {line}: {reason}\n"));
     }
@@ -249,7 +256,8 @@ fn rule_text(out: &mut String, rule: &Rule) {
     if hits.hidden > 0 {
         out.push_str(&format!("\n          HIDDEN in the log: {} of them, see below", hits.hidden));
     }
-    out.push_str(&format!("\n          first: {}\n          rule: {}\n\n", hits.at, shown(&rule.place, 300)));
+    let label = if hits.undated > 0 && !hits.first.is_empty() { "first dated" } else { "first" };
+    out.push_str(&format!("\n          {label}: {}\n          rule: {}\n\n", hits.at, shown(&rule.place, 300)));
 }
 
 /// Counts by name, the highest first.

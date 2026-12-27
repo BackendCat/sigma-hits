@@ -8,4 +8,4 @@
 +    if hits.hidden > hits.count {
          out.push_str(&format!("\n          HIDDEN in the log: {} of them, see below", hits.hidden));
      }
-     out.push_str(&format!("\n          first: {}\n          rule: {}\n\n", hits.at, shown(&rule.place, 300)));
+     let label = if hits.undated > 0 && !hits.first.is_empty() { "first dated" } else { "first" };

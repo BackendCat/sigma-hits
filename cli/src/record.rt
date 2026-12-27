@@ -58,7 +58,7 @@ pub fn judge(mut event: Json, book: &mut Book) -> Result<Seen, &'static str> {
         return Ok(seen);
     }
 
-    seen.time = text(&event, "TimeCreated_SystemTime");
+    seen.time = crate::time::utc(&text(&event, "TimeCreated_SystemTime")).unwrap_or_default();
     seen.computer = text(&event, "Computer");
     seen.file = text(&event, "__file");
     seen.number = text(&event, "EventRecordID");
