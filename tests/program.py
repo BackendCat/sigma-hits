@@ -679,6 +679,8 @@ def streams():
     done = call(["--windows", path], b'{"F":"x"}\n' + end(1))
     equal("no rule for it", (done.returncode, b"No rule here could run on these records" in done.stdout), (2, True))
     with open("/dev/full", "wb") as full:
+        for flag in ("--help", "-h", "--version"):
+            equal("full disk " + flag, subprocess.run([PROGRAM, flag], stdout=full).returncode, 2)
         for more in ([], ["--json"]):
             done = subprocess.run([PROGRAM, "--any-log", *more, path], input=b'{"F":"x"}\n', stdout=full, stderr=subprocess.DEVNULL)
             equal("full disk", done.returncode, 2)

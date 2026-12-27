@@ -105,12 +105,10 @@ fn main() -> u8 {
                 continue;
             }
             "--help" | "-h" => {
-                write(1, HELP.as_bytes());
-                return 0;
+                return if write(1, HELP.as_bytes()).is_some() { 0 } else { 2 };
             }
             "--version" => {
-                write(1, format!("sigma-hits {VERSION}\n").as_bytes());
-                return 0;
+                return if write(1, format!("sigma-hits {VERSION}\n").as_bytes()).is_some() { 0 } else { 2 };
             }
             "--kernel-file" => {
                 if !args.next().is_some_and(|pair| trace.assign(&pair)) {
