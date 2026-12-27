@@ -48,15 +48,20 @@ def keep(data, why):
     sys.exit(f"{file.name}: {why}")
 
 
-def tab_after_indent(data, error):
+def tree_with_space(data, error):
+    # PyYAML can reject a separating tab before text or after a list dash.
+    # Replace only that tab and still require the entire tree to agree.
     mark = getattr(error, "problem_mark", None)
     if mark is None:
-        return False
-    lines = data.decode().splitlines()
-    if mark.line >= len(lines):
-        return False
-    line = lines[mark.line]
-    return line.startswith("\t", mark.column) and not line[:mark.column].strip(" ")
+        return None
+    text = data.decode()
+    at = mark.index
+    if not text.startswith("\t", at) or text[at - mark.column:at].strip(" ") not in ("", "-"):
+        return None
+    try:
+        return encode(yaml.compose(text[:at] + " " + text[at + 1:], Loader=yaml.CBaseLoader))
+    except yaml.YAMLError:
+        return None
 
 
 def rules():
@@ -76,13 +81,14 @@ def rules():
             try:
                 expected = encode(yaml.compose(data, Loader=yaml.CBaseLoader))
             except yaml.YAMLError as error:
-                if not tab_after_indent(data, error):
+                expected = tree_with_space(data, error)
+                if expected is None:
                     keep(data, f"PyYAML refuses it: {error}")
-                tabs += 1  # YAML 1.2 lets a tab stand between the indentation and a text. PyYAML doesn't.
-                continue
+                tabs += 1
+            else:
+                read += 1
             if done.stdout != expected:
                 keep(data, "PyYAML reads it in another way")
-            read += 1
     print(f"damaged rules: {read} read as PyYAML reads them, {refused} refused, {tabs} with a tab that PyYAML refuses")
 
 

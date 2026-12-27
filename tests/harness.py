@@ -50,12 +50,16 @@ def joint(shift):
 assert joint(0) == 0
 assert joint(1) == 1
 
-from damage import tab_after_indent
+from damage import tree_with_space
 
-for data, wanted in [(b"a:\n  \tvalue\n", True), (b'a: "a\tb"\nb: [\n', False)]:
+for data, wanted in [(b"a:\n  \tvalue\n", b"{1:ap5:value}"),
+                     (b"a:\n  -\tvalue\n", b"{1:a[p5:value]}"),
+                     (b"a:\n  - \tvalue\n", b"{1:a[p5:value]}"),
+                     (b"a:\n  -\tvalue\nb: [\n", None),
+                     (b'a: "a\tb"\nb: [\n', None)]:
     try:
         yaml.compose(data, Loader=yaml.CBaseLoader)
     except yaml.YAMLError as error:
-        assert tab_after_indent(data, error) == wanted
+        assert tree_with_space(data, error) == wanted
     else:
         raise AssertionError(data)
