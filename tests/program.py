@@ -422,6 +422,11 @@ def windows():
     routed("service", "{product: windows, service: security}", events, [3, 4])
     routed("both", "{product: windows, category: process_creation, service: sysmon}", events, [1])
     routed("audit only", "{product: windows, category: process_creation, service: security}", events, [3])
+    for service, wants_sysmon in ((", service: security", False), ("", True)):
+        log = "{product: windows, category: process_creation" + service + "}"
+        path = folder({"r.yml": field("Image: x", log=log)})
+        text = call(["--windows", path], b'{"Channel":"System","EventID":1}\n' + end(1)).stdout
+        equal("process sources" + service, (b"Security event 4688" in text, b"Sysmon" in text), (True, wants_sysmon))
     routed("all", "{product: windows}", events, [1, 2, 3, 4, 5, 6])
     routed("case", "{product: Windows, service: Security}", [{"Channel": "SECURITY", "EventID": "1"}], [1])
     equal("other system", routed("linux", "{product: linux, category: process_creation}", events, [])["fate"], "other_log")

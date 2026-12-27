@@ -330,6 +330,9 @@ impl Events {
 
     /// Where a person would look for these events.
     pub fn text(&self) -> String {
+        if self.audit && self.channels.is_empty() {
+            return String::from("Security event 4688");
+        }
         if self.ids.is_empty() {
             return String::from(self.shown);
         }
