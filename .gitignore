@@ -4,3 +4,4 @@
 /MODULE.bazel.lock
 __pycache__/
 /tests/refused/work/
+/tests/refused/work.*/

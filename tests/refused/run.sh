@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 
 build=${RATTLE_BUILD:-bazel build --noshow_progress}
-work=tests/refused/work
+work=$(mktemp -d tests/refused/work.XXXXXXXX)
 program=${PROGRAMS:-bazel-bin}/$work/cli/sigma_hits
 log=$(mktemp)
 trap 'rm -rf "$log" "${work:?}"' EXIT
