@@ -663,10 +663,12 @@ def files():
     path = folder({"ok.yml": field("F: x"), ".hidden/rule.yml": field("F: x")})
     with open(os.fsencode(path) + b"/\xff.yml", "wb") as bad:
         bad.write(b"x")
+    with open(os.fsencode(path) + b"/\xff.txt", "wb") as bad:
+        bad.write(b"x")
     done = call(["--any-log", "--json", path], b'{"F":"x"}\n')
     summary = json.loads(done.stderr.splitlines()[-1])
     equal("bad name beside a rule", (done.returncode, summary["refused"], summary["hits"], summary["left_out_files"]),
-          (1, 1, 1, 1))
+          (1, 2, 1, 1))
     equal("explain hidden entries", b"hidden" in call(["--help"], b"").stdout, True)
     huge = call(["--any-log", folder({"huge.yml": "x" * (4 * 1024 * 1024 + 1)})], b"{}\n")
     equal("huge rule", (huge.returncode, b"exceeds 4 MiB" in huge.stdout), (3, True))
@@ -756,6 +758,46 @@ def report():
     equal("report: no hit", (quiet.returncode, b"No rule hit. That a rule didn't hit doesn't mean" in quiet.stdout), (0, True))
 
 
+def regression():
+    creation = "{product: windows, category: process_creation}"
+    event = {"EventID": 4688, "Channel": "Security"}
+    for source, target in (("NewProcessName", "Image"), ("ParentProcessName", "ParentImage"),
+                           ("MandatoryLabel", "IntegrityLevel"), ("SubjectLogonId", "LogonId")):
+        values = {**event, source: "from source", target: "explicit"}
+        lines = b"".join(json.dumps(e).encode() + b"\n" for e in (values, dict(reversed(list(values.items())))))
+        match = field(f"{source}: from source, {target}: explicit", log=creation)
+        equal("collision " + target, [h["line"] for h in run(match, lines + end(2), ["--windows"])[1]], [1, 2])
+
+    typed = rule("{EventID: 4688}\n  t: ['4688']", condition="s and not t", log=creation)
+    lines = b"".join(json.dumps(e).encode() + b"\n" for e in (event, dict(event, EventID="4688")))
+    equal("numeric ID excluded from words", [h["line"] for h in run(typed, lines + end(2), ["--windows"])[1]], [1])
+
+    cleared = {"Channel": "System", "EventID": 104, "UserData.Other.Chan nel": "Other",
+               "UserData.LogFileCleared.Channel": "Application"}
+    lines = b"".join(json.dumps(dict(p)).encode() + b"\n" for p in itertools.permutations(cleared.items()))
+    selections = "---\n".join(field("Channel: Application", log="{product: windows, service: " + service + "}")
+                                for service in ("system", "application"))
+    _, hits, rules, _ = run(selections, lines + end(24), ["--windows"])
+    equal("route before selecting the cleared channel", [(h["rule"], h["line"]) for h in hits],
+          [(1, n) for n in range(1, 25)])
+    equal("cleared log does not change service", rules[1]["fate"], "no_record")
+
+    path = folder({"r.yml": field("EventID: 4688", log="{product: windows, category: process_creation, service: security}")})
+    event = {"Channel": SYSMON, "EventID": 1}
+    text = call(["--windows", path], json.dumps(event).encode() + b"\n" + end(1))
+    equal("do not suggest the excluded log", (text.returncode, b"Sysmon/Operational event 1" in text.stdout), (2, False))
+
+    case("negated all", field("F|all: ['0', '-0']", condition="not s"),
+         b'{"F":0}\n{"F":-0}\n{"F":"0"}\n{"F":"-0"}\n', [3, 4])
+    bad = "title: One\nlogsource: {product: test}\ndetection:\n  s: {F: x}\n  condition:\n"
+    status, hits, rules, _ = run(field("F: a") + "---\n" + bad + "---\n" + field("F: x"), b'{"F":"x"}\n')
+    equal("bad middle rule", (status, rules[1]["line"], [hit["rule"] for hit in hits]), (1, 12, [3]))
+    for level, expected in (("HIGH", "no level"), ("info", "no level"), ("informational", "info")):
+        source = field("F|unknown: x", log="{product: linux}") + "---\n" + field("F: x", log="{product: windows}", level=level)
+        status, hits, rules, _ = run(source, b'{"F":"x"}\n' + end(1), ["--windows"])
+        equal("level " + level, (status, rules[0]["fate"], [h["level"] for h in hits]), (0, "other_log", [expected]))
+
+
 def dates():
     path = folder({"r.yml": field("F: x", log="{product: windows}")})
 
@@ -817,7 +859,7 @@ def cost():
     equal("many hits of one record in 300 MiB", (hits, child.returncode), (300, 0))
 
 
-for part in (reading, meaning, expressions, random_expressions, refused, seam, widths, windows, kernel_file, trace_values, authors, could, logs, files, streams, report, dates, cost):
+for part in (reading, meaning, expressions, random_expressions, refused, seam, widths, windows, kernel_file, trace_values, authors, could, logs, files, streams, report, dates, regression, cost):
     section = part.__name__
     part()
 print(checks, "checks of the program")
