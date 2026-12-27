@@ -1,8 +1,8 @@
 --- a/cli/src/windows.rt
 +++ b/cli/src/windows.rt
-@@ -358,7 +358,7 @@
-             };
-             let name = match name.as_str() {
+@@ -416,7 +416,7 @@
+         for (name, value) in fields {
+             let target = match name.as_str() {
                  "NewProcessName" => "Image",
 -                "ParentProcessName" => "ParentImage",
 +                "ParentProcessName" => "ParentProcessName",

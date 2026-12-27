@@ -414,15 +414,7 @@ pub fn as_process(event: &Json) -> Json {
     let mut renamed = Vec::new();
     if let Json::Object(fields) = event {
         for (name, value) in fields {
-            let Json::String(value) = value else {
-                if name == "EventID" {
-                    if let Json::Number(_) = value {
-                        renamed.push((name.clone(), Json::String(String::from("4688"))));
-                    }
-                }
-                continue;
-            };
-            let name = match name.as_str() {
+            let target = match name.as_str() {
                 "NewProcessName" => "Image",
                 "ParentProcessName" => "ParentImage",
                 "MandatoryLabel" => "IntegrityLevel",
@@ -430,7 +422,9 @@ pub fn as_process(event: &Json) -> Json {
                 "ProcessId" => continue,
                 other => other,
             };
-            renamed.push((String::from(name), Json::String(value.clone())));
+            // Keep both original fields when the event already supplies the target.
+            let key = if target != name.as_str() && has(fields, target) { name.as_str() } else { target };
+            renamed.push((String::from(key), value.clone()));
         }
     }
     Json::Object(renamed)

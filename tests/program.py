@@ -480,6 +480,12 @@ def windows():
                "CommandLine": "", "MandatoryLabel": "S-1-16-12288", "ProcessId": "0x1"}
     creation = "{product: windows, category: process_creation}"
     routed("4688", creation, [process], [1], r"Image: 'C:\a.exe', ParentImage: 'C:\b.exe', IntegrityLevel: S-1-16-12288")
+    typed = dict(process, **{"File Size": 42, "Enabled": False, "Opt": None})
+    routed("4688 fields", creation, [typed], [1], "FileSize: 42, Enabled: false, Opt|exists: true, EventID: 4688")
+    routed("4688 present null", creation, [typed], [], "Opt|exists: false")
+    routed("4688 words", creation, [typed, dict(typed, EventID="4688")], [2], "'|re': '^4688$'")
+    named = dict(process, Image="explicit")
+    routed("4688 existing name", creation, [named, dict(reversed(list(named.items())))], [1, 2], "Image: explicit")
     routed("4688 as it is", "{product: windows, service: security}", [process], [1], r"NewProcessName: 'C:\a.exe'")
     for body, fate, missing in [("OriginalFileName: a.exe", "could_not_hit", ["OriginalFileName"]),
                                 ("CommandLine|contains: evil", "could_not_hit", ["CommandLine"]),
