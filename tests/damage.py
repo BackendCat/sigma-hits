@@ -17,7 +17,6 @@ from trees import encode
 
 ROUNDS = 6
 chance = random.Random(1)
-tree, program, *roots = sys.argv[1:]
 
 
 def damaged(data):
@@ -49,6 +48,17 @@ def keep(data, why):
     sys.exit(f"{file.name}: {why}")
 
 
+def tab_after_indent(data, error):
+    mark = getattr(error, "problem_mark", None)
+    if mark is None:
+        return False
+    lines = data.decode().splitlines()
+    if mark.line >= len(lines):
+        return False
+    line = lines[mark.line]
+    return line.startswith("\t", mark.column) and not line[:mark.column].strip(" ")
+
+
 def rules():
     good = [path.read_bytes() for root in roots for path in sorted(pathlib.Path(root).rglob("*.yml"))]
     read = refused = tabs = 0
@@ -66,7 +76,7 @@ def rules():
             try:
                 expected = encode(yaml.compose(data, Loader=yaml.CBaseLoader))
             except yaml.YAMLError as error:
-                if b"\t" not in data:
+                if not tab_after_indent(data, error):
                     keep(data, f"PyYAML refuses it: {error}")
                 tabs += 1  # YAML 1.2 lets a tab stand between the indentation and a text. PyYAML doesn't.
                 continue
@@ -105,29 +115,45 @@ def records():
     lines = [damaged(line).replace(b"\n", b"") for line in good * 200]
     with tempfile.NamedTemporaryFile("w", suffix=".yml") as rule:
         rule.write("title: T\nlogsource: {product: test}\ndetection:\n  a:\n    Image|exists: true\n  condition: a or not a\n")
-        # The first rule checks acceptance and the input echo. The second uses the decoded text.
+        # The first rule checks acceptance and the input echo. Two more use the decoded text and boolean.
         rule.write("---\ntitle: Value\nlogsource: {product: test}\ndetection:\n  a:\n"
                    f"    Image|cased: {json.dumps(image)}\n  condition: a\n")
+        rule.write("---\ntitle: Boolean\nlogsource: {product: test}\ndetection:\n  a:\n    x: true\n  condition: a\n")
         rule.flush()
         done = subprocess.run([program, "--any-log", "--json", rule.name], input=b"\n".join(lines) + b"\n", capture_output=True)
     rows = [json.loads(line) for line in done.stdout.split(b"\n")[:-1]]
     hits = {hit["line"]: hit["record"] for hit in rows if hit["rule"] == 1}
     matches = {hit["line"] for hit in rows if hit["rule"] == 2}
-    if done.returncode != 2 or len(hits) + len(matches) != len(rows):
+    booleans = {hit["line"] for hit in rows if hit["rule"] == 3}
+    if done.returncode != 2 or len(hits) + len(matches) + len(booleans) != len(rows):
         sys.exit("wrong status or unexpected hits on damaged records")
     read = 0
+    rejected = []
     for number, line in enumerate(lines, 1):
         wanted = flat(line)
         if (number in matches) != (wanted is not None and wanted.get("Image") == image):
             sys.exit(f"wrong match for decoded Image on line {number}")
+        x = wanted.get("x") if wanted is not None else None
+        if (number in booleans) != (x is True or (isinstance(x, str) and x.lower() == "true")):
+            sys.exit(f"wrong match for boolean on line {number}")
         if number in hits:
-            if hits[number] != wanted:
+            # In Python True == 1. Keep that distinction when comparing JSON.
+            if json.dumps(hits[number], sort_keys=True) != json.dumps(wanted, sort_keys=True):
                 sys.exit(f"a damaged record is read in another way: {line!r}")
             read += 1
         elif wanted is not None:
             sys.exit(f"refused, though Python reads it: {line!r}")
+        else:
+            rejected.append(number)
+    account = [json.loads(line) for line in done.stderr.splitlines()]
+    if [row["line"] for row in account if row["kind"] == "record_error"] != rejected:
+        sys.exit("wrong line numbers for refused records")
+    if account[-1]["kind"] != "summary" or account[-1]["record_errors"] != len(rejected) or account[-1]["status"] != 2:
+        sys.exit("wrong summary on damaged records")
     print(f"damaged records: {read} read as Python reads them, {len(lines) - read} refused by both")
 
 
-records()
-rules()
+if __name__ == "__main__":
+    tree, program, *roots = sys.argv[1:]
+    records()
+    rules()
