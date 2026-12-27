@@ -27,3 +27,22 @@ exit 1
     run = subprocess.run(["bash", driver], env=os.environ | {"RATTLE_BUILD": "bash check.sh"}, capture_output=True)
     assert run.returncode == 1 and b"intact" in run.stderr, run
     assert not list(driver.parent.glob("work*"))
+
+    # The unmodified test passes. Only its result in the patched copy differs.
+    marker = driver.parent / "work/owner"
+    marker.parent.mkdir()
+    marker.write_text("keep")
+    (root / "cli/BUILD.bazel").write_text("plain\n")
+    patch = driver.parent / "tests/a-partial-event-looks-whole.patch"
+    patch.parent.mkdir()
+    patch.write_text("--- a/cli/BUILD.bazel\n+++ b/cli/BUILD.bazel\n@@ -1 +1 @@\n-plain\n+changed\n")
+    for failure, expected in (("raise FileNotFoundError('fixture missing')", 1),
+                              ("raise SystemExit('CHECK cost: unrelated')", 1),
+                              ("raise SystemExit('CHECK windows: an event that is not whole')", 0)):
+        (root / "tests/program.py").write_text(
+            "from pathlib import Path\n"
+            "if next(Path('tests/refused').glob('work.*/cli/BUILD.bazel')).read_text().strip() == 'changed':\n"
+            f"    {failure}\n")
+        run = subprocess.run(["bash", driver, patch], env=os.environ | {"RATTLE_BUILD": "/bin/true"}, capture_output=True)
+        assert run.returncode == expected and (b"found:" in run.stdout) == (expected == 0), run
+        assert marker.read_text() == "keep" and not list(driver.parent.glob("work.*"))

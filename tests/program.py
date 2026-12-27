@@ -17,13 +17,14 @@ import tempfile
 PROGRAM = os.environ.get("SIGMA_HITS", "bazel-bin/cli/sigma_hits")
 FOLDER = tempfile.TemporaryDirectory()
 checks = 0
+section = ''
 
 
 def equal(name, got, wanted):
     global checks
     checks += 1
     if got != wanted:
-        raise SystemExit(f"{name}: got {got!r}, not {wanted!r}")
+        raise SystemExit(f"CHECK {section}: {name}: got {got!r}, not {wanted!r}")
 
 
 def rule(body, condition="s", log="{product: test}", title="Toy", level="high"):
@@ -53,9 +54,9 @@ def run(source, lines, mode=("--any-log",)):
     hits = [json.loads(line) for line in done.stdout.splitlines()]
     rules = [row for row in account if row["kind"] == "rule"]
     assert account[-1]["kind"] == "summary" and account[-1]["status"] == done.returncode
-    assert account[-1]["hits"] == len(hits) == sum(row.get("hits", 0) for row in rules)
+    equal("hit counts", (account[-1]["hits"], sum(row.get("hits", 0) for row in rules)), (len(hits), len(hits)))
     # A rule that hit is never among those that could not.
-    assert all(row["fate"] == "ran" for row in rules if row.get("hits")), rules
+    equal("rules that hit", [row for row in rules if row.get("hits") and row["fate"] != "ran"], [])
     return done.returncode, hits, rules, account
 
 
@@ -64,7 +65,7 @@ def case(name, source, lines, wanted, errors=(), reason=None):
     equal(name, [hit["line"] for hit in hits], wanted)
     equal(name + ": bad records", [row["line"] for row in account if row["kind"] == "record_error"], list(errors))
     if reason is not None:
-        equal(name + ": refused", (rules[0]["fate"], reason in rules[0]["reason"]), ("refused", True))
+        equal(name + ": refused", (rules[0]["fate"], reason in rules[0].get("reason", "")), ("refused", True))
         equal(name + ": place", rules[0]["line"] > 0 and rules[0]["column"] > 0, True)
     nothing = account[-1]["lines"] == account[-1]["record_errors"] or reason is not None
     equal(name + ": status", status, (reason is not None) + 2 * (bool(errors) or nothing))
@@ -817,5 +818,6 @@ def cost():
 
 
 for part in (reading, meaning, expressions, random_expressions, refused, seam, widths, windows, kernel_file, trace_values, authors, could, logs, files, streams, report, dates, cost):
+    section = part.__name__
     part()
 print(checks, "checks of the program")

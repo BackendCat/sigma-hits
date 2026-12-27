@@ -38,7 +38,29 @@ for patch in "$@"; do
   else
     builds || { cat "$log" >&2; echo "$patch doesn't build" >&2; failed=1; continue; }
     if passes; then echo "not found by any test: $patch" >&2; failed=1; continue; fi
-    why=$(tail -n 1 "$log")
+    # Credit an explicit mismatch in the relevant checks, never an exception or a missing program.
+    case "$(basename "$patch" .patch)" in
+      a-channel-*|all-hits-*|held-hits-*) section=cost ;;
+      a-cut-*|a-missing-*|evtx-damage-*|unreadable-lines-*) section=seam ;;
+      a-hidden-*|a-hit-*|a-log-*|a-partial-*|no-parent-*) section=windows ;;
+      alias-loses-number) section='windows|trace_values' ;;
+      a-number-*) section='reading|meaning|expressions' ;;
+      an-address-*|quotes-*|refusals-*) section=reading ;;
+      an-idle-*) section='reading|seam' ;;
+      escapes-*) section=report ;;
+      kernel-*) section=kernel_file ;;
+      links-*) section=files ;;
+      quoted-boolean-*) section=meaning ;;
+      regex-*) section='reading|meaning|expressions|random_expressions' ;;
+      rule-location-*) section=authors ;;
+      *) section='[a-z_]+' ;;
+    esac
+    if ! why=$(grep -m1 -E "^CHECK ($section): " "$log"); then
+      cat "$log" >&2
+      echo "$patch: failed outside the expected checks ($section)" >&2
+      failed=1
+      continue
+    fi
   fi
   echo "found: $(basename "$patch" .patch): ${why:0:110}"
 done
