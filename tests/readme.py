@@ -67,4 +67,10 @@ with tempfile.TemporaryDirectory() as name:
     nested = {"a": {"b": [1.5, None], "c": False}, "d": "x", "e": 7, "f": {}}
     done = shell(block("docs/json.md", "flatten"), folder, json.dumps(nested))
     assert json.loads(done.stdout) == {"a.b.0": "1.5", "a.b.1": None, "a.c": False, "d": "x", "e": "7"}, done
+
+    # A later good object must not turn an ambiguous path into a successful run.
+    rows = [{"ok": "first"}, {"a.b": 1, "a": {"b": 2}}, {"ok": "last"}]
+    done = shell(block("docs/json.md", "flatten"), folder, "\n".join(map(json.dumps, rows)))
+    assert done.returncode and "duplicate path" in done.stderr, done
+    assert list(map(json.loads, done.stdout.splitlines())) == rows[:1], done
 print("the commands and the output are as shown")

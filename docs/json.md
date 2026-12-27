@@ -85,7 +85,7 @@ This filter flattens nested fields, stringifies numbers and drops empty arrays a
 ```bash
 jq -c '. as $all | [paths(type != "object" and type != "array") as $path |
   {($path | map(tostring) | join(".")): ($all | getpath($path) | if type == "number" then tostring else . end)}] |
-  if group_by(keys[0]) | any(length>1) then error("duplicate path") else add // {} end'
+  if group_by(keys[0]) | any(length>1) then ("duplicate path\n" | halt_error(2)) else add // {} end'
 ```
 
 Elements of a list get names such as `answers.0`.
