@@ -5,6 +5,7 @@
 # RATTLE_BUILD is the command that builds a label, and MODULE goes before the label if another workspace builds it. PROGRAMS is
 # then where that workspace puts what it builds of this one.
 set -euo pipefail
+unset CDPATH
 cd "$(dirname "$0")/../.."
 
 build=${RATTLE_BUILD:-bazel build --noshow_progress}
