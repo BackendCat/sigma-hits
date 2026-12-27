@@ -116,6 +116,10 @@ def reading():
     case("implicit null filter", rule("\n    F:", condition="not s"), fields, [3, 4])
     case("quoted empty", rule("\n    F: ''"), fields, [3])
     case("signed zero", field("F: -0"), b'{"F":0}\n{"F":-0}\n{"F":"-0"}\n{"F":"0"}\n', [1, 2, 4])
+    zeros = b'{"F":0}\n{"F":-0}\n{"F":"-0"}\n{"F":"0"}\n'
+    case("quoted zero together", rule("{F: '-0'}\n  t: {F: '0'}", condition="s and t"), zeros, [1, 2])
+    case("quoted zero list", field("F|all: ['-0', '0']"), zeros, [1, 2])
+    case("quoted zero as text", field("F|contains|all: ['-0', '0']"), zeros, [3])
     for flags in ("re", "re|i", "re|m", "re|s", "re|i|m|s"):
         case(flags, field("F|" + flags + ": '^x$'"), xs, [1])
     case("expand", field("F|expand: '%placeholder%'"), xs, [], reason="expand")

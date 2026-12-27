@@ -1,15 +1,11 @@
-diff --git a/rules/src/lib.rt b/rules/src/lib.rt
-index f075884..1601fa3 100644
 --- a/rules/src/lib.rt
 +++ b/rules/src/lib.rt
-@@ -423,8 +423,8 @@ impl<'a> Scope<'a> {
-             self.spend(item)?;
+@@ -424,7 +424,7 @@
              let probe = match resolve(item)? {
                  Atom::Text(s) => {
--                    // A whole number in quotes is compared with the value. Any other text can match a part of its spelling.
--                    let value = mods.is_empty() && atom::integral(s);
-+                    // A whole number, true or false in quotes is compared with the value. Any other text can match a part of its spelling.
-+                    let value = mods.is_empty() && (atom::integral(s) || s == "true" || s == "false");
+                     // A whole number in quotes is compared with the value. Any other text can match a part of its spelling.
+-                    let value = !cased && !windash && !left && !right && atom::integral(s);
++                    let value = !cased && !windash && !left && !right && (atom::integral(s) || s == "true" || s == "false");
                      let slot = self.slot(name, cased, windash, false, !value);
                      let text = Probe::Field(slot, text::pattern(s, cased, windash, left, right));
-                     if !mods.is_empty() || !atom::integral(s) {
+                     if !value {

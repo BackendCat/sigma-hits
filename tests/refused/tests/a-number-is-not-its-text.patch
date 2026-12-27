@@ -1,11 +1,11 @@
 --- a/rules/src/lib.rt
 +++ b/rules/src/lib.rt
-@@ -419,7 +419,7 @@ impl<'a> Scope<'a> {
-                     let value = mods.is_empty() && atom::integral(s);
+@@ -427,7 +427,7 @@
+                     let value = !cased && !windash && !left && !right && atom::integral(s);
                      let slot = self.slot(name, cased, windash, false, !value);
                      let text = Probe::Field(slot, text::pattern(s, cased, windash, left, right));
--                    if !mods.is_empty() || !atom::integral(s) {
-+                    if !mods.is_empty() || !atom::integral(s) || true {
+-                    if !value {
++                    if !value || true {
                          text
                      } else {
                          let number = Rule::Test(Probe::Is(slot, integer(s)));
