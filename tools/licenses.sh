@@ -27,8 +27,9 @@ print "coilson: NOTICE" third_party/coilson/NOTICE
 print "Rattle, https://github.com/anthropics/rattle" $upstream/LICENSE
 print "Rattle: NOTICE" $upstream/NOTICE
 print "Rattle: rattle/NOTICE" $upstream/rattle/NOTICE
-while IFS= read -r -d '' file; do
-  print "Rattle: ${file#"$upstream/"}" "$file"
-done < <(find $upstream/rattle/library $upstream/rattle/third_party/{bumpalo,crossbeam,fdlibm,flume,rustix} -type f \
+find $upstream/rattle/library $upstream/rattle/third_party/{bumpalo,crossbeam,fdlibm,flume,rustix} -type f \
   -path '*/third_party/*' ! -name '*.rt' \
-  \( -iname '*license' -o -iname 'license*' -o -iname 'copying*' -o -iname 'copyright*' -o -iname 'notice*' \) -print0 | LC_ALL=C sort -z)
+  \( -iname '*license' -o -iname 'license*' -o -iname 'copying*' -o -iname 'copyright*' -o -iname 'notice*' \) -print0 | LC_ALL=C sort -z |
+  while IFS= read -r -d '' file; do
+    print "Rattle: ${file#"$upstream/"}" "$file"
+  done
