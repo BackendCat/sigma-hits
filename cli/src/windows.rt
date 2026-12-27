@@ -362,8 +362,10 @@ impl Events {
 pub fn add_names(event: &mut Json) {
     let Json::Object(fields) = event else { return; };
     fields.retain(|(name, _)| !MARKS.contains(&name.as_str()));
-    if has(fields, CLEARED) {
+    if let Some((_, value)) = fields.iter().find(|field| field.0 == CLEARED) {
+        let channel = value.clone();
         fields.retain(|(name, _)| name != "Channel");
+        fields.push((String::from("Channel"), channel));
     }
     let mut more: Vec<(String, Json)> = Vec::new();
     let mut data: Option<String> = None;

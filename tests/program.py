@@ -475,6 +475,11 @@ def windows():
     done = call(["--windows", folder({"r.yml": field("CommandLine: 'a?b'", log="{product: windows}")})], json.dumps(plain).encode() + b"\n" + end(1))
     equal("an event that is whole", b"NOT whole" in done.stdout, False)
     routed("cleared log", "{product: windows, service: system}", [cleared], [1], "Channel: Setup")
+    extra = {"UserData.Other.Channel": "Other", **cleared}
+    routed("cleared before aliases", "{product: windows, service: system}",
+           [extra, dict(reversed(list(extra.items())))], [1, 2], "Channel: Setup")
+    routed("cleared null", "{product: windows, service: system}",
+           [{**extra, "UserData.LogFileCleared.Channel": None}], [1], "Channel: null, Channel|exists: true")
 
     process = {"Channel": "Security", "EventID": 4688, "NewProcessName": r"C:\a.exe", "ParentProcessName": r"C:\b.exe",
                "CommandLine": "", "MandatoryLabel": "S-1-16-12288", "ProcessId": "0x1"}
