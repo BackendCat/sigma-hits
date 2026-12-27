@@ -42,6 +42,8 @@ Rules: 2426
 
 With `--windows`, each `evtx --flat` run must [end with its count and status](docs/json.md#windows-input). You can join complete runs. A missing end, wrong count or evtx error puts a warning first. Even with a correct count, an event marked as damaged sets the input error bit. You still see hits from the events received.
 
+The evtx 1.0.0 command below can skip linked folders and files named exactly `.evtx` without an error. Pass those paths directly to evtx. The count covers only events it read.
+
 ## Install
 
 The proved build is for x86-64-v3 Linux.
