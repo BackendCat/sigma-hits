@@ -70,4 +70,5 @@ for mapped, refused in [(False, 18), (True, 3)]:
     policy = next(line for line, name in expected if name == "file_access_win_susp_gpo_files")
     extra = [(policy, "file_access_win_susp_gpo_access_uncommon_process")]
     assert sorted(trace) == (sorted(expected + extra) if mapped else []), trace
-print("15 trace rules hit their examples and missed 45 controls. Both sets of rule counts agree with the README.")
+controls = len(events) - 1 - len(expected)  # Exclude the end line and the positive cases.
+print(f"{len(expected)} trace rules hit their examples and missed {controls} controls.")
