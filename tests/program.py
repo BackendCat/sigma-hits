@@ -623,7 +623,7 @@ def logs():
                       ["--log", "product=", good], ["--colour", "--any-log", good]):
         done = call(arguments, b'{"F":"x"}\n')
         equal(f"wrong call {arguments}", (done.returncode, done.stdout, done.stderr[:12]), (2, b"", b"sigma-hits: "))
-    equal("--version", call(["--version"], b"").stdout, b"sigma-hits 0.3.0\n")
+    equal("--version", call(["--version"], b"").stdout, b"sigma-hits 0.3.1\n")
 
 
 def files():

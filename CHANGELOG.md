@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 - With `--windows`, an event marked as damaged now gives status 2 (3 if rules were also refused), even when the final count is correct. Hits are kept.
 

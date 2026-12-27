@@ -24,7 +24,7 @@ bazel_dep(name = "sigma_hits")
 git_override(
     module_name = "sigma_hits",
     remote = "https://github.com/BackendCat/sigma-hits.git",
-    tag = "v0.3.0",
+    tag = "v0.3.1",
 )
 local_path_override(
     module_name = "rattle",
