@@ -32,8 +32,8 @@ usage: evtx --flat LOGS... | sigma-hits --windows [--json] RULES...
        sigma-hits --log PART=NAME[,PART=NAME...] [--json] RULES... < records.jsonl
        sigma-hits --any-log [--json] RULES... < records.jsonl
 
-RULES are rule files, or folders, in which every .yml and .yaml file is read. A record is one JSON object per line,
-without objects or arrays inside.
+RULES are rule files or folders. Folders include .yml and .yaml files, skipping hidden names starting with a dot.
+A record is one JSON object per line, without objects or arrays inside.
 
   --windows   Each rule sees the events of its log. Each evtx --flat run must end with its count and status.
               You can join whole runs. A missing end, wrong count or evtx error adds 2 to the status.

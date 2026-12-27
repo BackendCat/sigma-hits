@@ -659,6 +659,14 @@ def files():
           {"a.yml": "ran", "c.yml": "ran", "link.yml": "symbolic link", "round": "symbolic link",
            "missing.yml": "missing or unreadable path"})
     equal("files: count", (len(told), account[-1]["left_out_files"], done.returncode), (7, 2, 1))
+    path = folder({"ok.yml": field("F: x"), ".hidden/rule.yml": field("F: x")})
+    with open(os.fsencode(path) + b"/\xff.yml", "wb") as bad:
+        bad.write(b"x")
+    done = call(["--any-log", "--json", path], b'{"F":"x"}\n')
+    summary = json.loads(done.stderr.splitlines()[-1])
+    equal("bad name beside a rule", (done.returncode, summary["refused"], summary["hits"], summary["left_out_files"]),
+          (1, 1, 1, 1))
+    equal("explain hidden entries", b"hidden" in call(["--help"], b"").stdout, True)
     huge = call(["--any-log", folder({"huge.yml": "x" * (4 * 1024 * 1024 + 1)})], b"{}\n")
     equal("huge rule", (huge.returncode, b"exceeds 4 MiB" in huge.stdout), (3, True))
     done = run("---\n".join([field("F: 1"), "title: [broken\n", field("F: 2")]), b'{}\n{"F":2}\n')

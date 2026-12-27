@@ -144,7 +144,11 @@ impl Book {
             let mut names = Vec::new();
             for entry in fs::read_dir(path).map_err(|_| "unreadable directory")? {
                 let child = entry.map_err(|_| "directory entry error")?;
-                names.push(String::from(child.file_name().to_str().ok_or("a name in this folder is not UTF-8")?));
+                if let Some(name) = child.file_name().to_str() {
+                    names.push(String::from(name));
+                } else {
+                    self.refuse(Rule::new(path), At { line: 1, column: 1 }.error("a name in this folder is not UTF-8"));
+                }
             }
             names.sort();
             for name in names {
