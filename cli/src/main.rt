@@ -292,7 +292,11 @@ fn process(book: &mut Book, totals: &mut Totals, json: bool, raw: &[u8], oversiz
         if seen.hidden {
             rule.hits.hidden += 1;
         }
-        if json {
+    }
+    // A write can fail halfway through the matches of this record.
+    if json {
+        for &index in &seen.hits {
+            let rule = &book.rules[index];
             out.extend_from_slice(format!("{{\"kind\":\"hit\",{},\"line\":{line},\"record\":", rule.json(index + 1)).as_bytes());
             out.extend_from_slice(raw);
             out.extend_from_slice(b"}\n");

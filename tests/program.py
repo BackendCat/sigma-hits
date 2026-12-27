@@ -844,6 +844,14 @@ def cost():
     equal("across flush", (status, [(h["line"], h["rule"]) for h in hits]),
           (0, list(itertools.product((1, 2), range(1, 5)))))
 
+    path = folder({"r.yml": source})
+    with open("/dev/full", "wb") as full:
+        done = subprocess.run([PROGRAM, "--any-log", "--json", path], input=raw + b'\n{"F":"x"}\n',
+                              stdout=full, stderr=subprocess.PIPE)
+    rows = [json.loads(line) for line in done.stderr.splitlines()]
+    equal("failed flush counts all matches of the first record", (done.returncode, rows[-1]["lines"], rows[-1]["hits"],
+          [r["hits"] for r in rows if r["kind"] == "rule"]), (2, 1, 4, [1, 1, 1, 1]))
+
     # All hits together are 900 MB.
     path = folder({"r.yml": "---\n".join(field("F: x") for _ in range(300))})
     raw = b'{"F":"x","G":"' + b"y" * 3000000 + b'"}'
