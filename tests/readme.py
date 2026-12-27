@@ -50,9 +50,13 @@ with tempfile.TemporaryDirectory() as name:
     assert f"because {summary['refused']} rules were refused" in (ROOT / "README.md").read_text(), summary
 
     # The same with an event that tries to steer the terminal.
-    hit = {"level": "high", "title": "T", "record": {"TimeCreated_SystemTime": "2026", "CommandLine": "a\x1b[2J\x9b\u202eb"}}
+    hit = {"level": "high", "title": "T", "author": "Demo", "record": {"TimeCreated_SystemTime": "2026", "CommandLine": "a\x1b[2J\x9b\u202eb"}}
     done = shell(re.search(r"jq .*(?= \| sort)", block("README.md", "timeline"), re.DOTALL)[0], folder, json.dumps(hit))
-    assert done.stdout == "2026\tT\ta?[2J??b\n", done
+    assert done.stdout == "2026\tT\tDemo\ta?[2J??b\n", done
+
+    hit.update(level="no level", source="rule.yml")
+    done = shell(re.search(r"jq .*(?= \| sort)", block("README.md", "timeline"), re.DOTALL)[0], folder, json.dumps(hit))
+    assert done.returncode and "rule.yml" in done.stderr, done
 
     done = shell(block("docs/meaning.md", "trace example"), folder)
     assert done.returncode == 0 and [json.loads(line)["line"] for line in done.stdout.splitlines()] == [1], done
