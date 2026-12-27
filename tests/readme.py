@@ -38,7 +38,8 @@ with tempfile.TemporaryDirectory() as name:
     shutil.copy(log, folder / "Logs/Sysmon.evtx")
 
     call, shown = re.fullmatch(r"\$ (.*?\n)(.*)\.\.\.\n", block("README.md", "output of the next script"), re.DOTALL).groups()
-    assert block("README.md", "script").endswith("  " + call), f"README.md installs, and then doesn't run this:\n{call}"
+    last = block("README.md", "script").splitlines(keepends=True)[-1].lstrip(" \t")
+    assert last == call, f"README.md shows {call!r} but the install script ends with {last!r}"
     done = shell(call, folder)
     assert done.returncode == 1, done
     assert done.stdout.startswith(shown), f"README.md shows this, and it isn't so:\n{shown}\n{done.stdout}"
