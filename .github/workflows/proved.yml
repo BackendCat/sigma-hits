@@ -100,13 +100,14 @@ jobs:
       - name: Tests of the proved packages
         run: bazel test --jobs=4 --local_resources=memory=12288 //...
 
-      # Nothing of it is kept: the taxonomy is in the public domain, and the rules are under the Detection Rule License.
+      # Verify both downloads before use. No rules go in the release.
       - name: The table of logs is Sigma's, and SigmaHQ's rules are read as PyYAML reads them, also when damaged
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/taxonomy.md" https://raw.githubusercontent.com/SigmaHQ/sigma-specification/v2.1.0/specification/sigma-appendix-taxonomy.md
-          python -B tests/taxonomy.py "$RUNNER_TEMP/taxonomy.md"
+          bash tests/public-cache.sh
+          bash tests/public.sh
+          python -B tests/taxonomy.py .cache/public/taxonomy.md
           mkdir "$RUNNER_TEMP/sigma"
-          curl -fsSL https://github.com/SigmaHQ/sigma/archive/7e5653f.tar.gz | tar -xz --strip-components=1 -C "$RUNNER_TEMP/sigma"
+          tar -xzf .cache/public/sigma.tar.gz --strip-components=1 -C "$RUNNER_TEMP/sigma"
           SIGMA_HITS="$PWD/bazel-bin/cli/sigma_hits" python -B tests/trace.py "$RUNNER_TEMP/sigma"
           python -B tests/trees.py bazel-bin/tests/tree/tree "$RUNNER_TEMP"/sigma/rules*
           python -B tests/damage.py bazel-bin/tests/tree/tree bazel-bin/cli/sigma_hits "$RUNNER_TEMP"/sigma/rules*
