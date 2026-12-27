@@ -99,17 +99,27 @@ def flat(line):
 
 
 def records():
-    good = [json.dumps({"EventID": n, "Image": "C:\\a\u00e9\"\n", "A b": None, "x": True, "n": -15}, ensure_ascii=n % 2 == 0).encode()
+    image = "C:\\a\u00e9\"\n"
+    good = [json.dumps({"EventID": n, "Image": image, "A b": None, "x": True, "n": -15}, ensure_ascii=n % 2 == 0).encode()
             for n in range(200)]
     lines = [damaged(line).replace(b"\n", b"") for line in good * 200]
     with tempfile.NamedTemporaryFile("w", suffix=".yml") as rule:
         rule.write("title: T\nlogsource: {product: test}\ndetection:\n  a:\n    Image|exists: true\n  condition: a or not a\n")
+        # The first rule checks acceptance and the input echo. The second uses the decoded text.
+        rule.write("---\ntitle: Value\nlogsource: {product: test}\ndetection:\n  a:\n"
+                   f"    Image|cased: {json.dumps(image)}\n  condition: a\n")
         rule.flush()
         done = subprocess.run([program, "--any-log", "--json", rule.name], input=b"\n".join(lines) + b"\n", capture_output=True)
-    hits = {hit["line"]: hit["record"] for hit in map(json.loads, done.stdout.split(b"\n")[:-1])}
+    rows = [json.loads(line) for line in done.stdout.split(b"\n")[:-1]]
+    hits = {hit["line"]: hit["record"] for hit in rows if hit["rule"] == 1}
+    matches = {hit["line"] for hit in rows if hit["rule"] == 2}
+    if done.returncode != 2 or len(hits) + len(matches) != len(rows):
+        sys.exit("wrong status or unexpected hits on damaged records")
     read = 0
     for number, line in enumerate(lines, 1):
         wanted = flat(line)
+        if (number in matches) != (wanted is not None and wanted.get("Image") == image):
+            sys.exit(f"wrong match for decoded Image on line {number}")
         if number in hits:
             if hits[number] != wanted:
                 sys.exit(f"a damaged record is read in another way: {line!r}")
